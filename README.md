@@ -22,6 +22,24 @@ The first synthesizer in it, after a digital additive instrument of the early 19
 The voices were written for The Synthorium. None is copied from the original instrument. Sources for how that worked: the
 [Synergize manual](https://chinenual.github.io/synergize/docs) and [Aaron Lanterman's Synergy page](https://lanterman.ece.gatech.edu/?p=413).
 
+## Comet '82
+
+![Comet '82](docs/Comet-82.png)
+
+One note at a time, for basses and leads, after Roland's SH-101 of 1982: saw, pulse, a sub oscillator one or two octaves down and noise, into a
+four-stage filter that sings and at the far end whistles by itself. With an arpeggiator that follows the song. 14 presets.
+
+## Aurora '84
+
+![Aurora '84](docs/Aurora-84.png)
+
+Six notes, for pads, strings and brass, after Roland's Juno-106 of 1984: one oscillator with saw, pulse, sub and noise for every note, the bass switch,
+the same kind of filter, and the wide stereo ensemble in its I, II and I + II positions. 14 presets.
+
+Both share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
+others (Drift). The ranges are from Roland's published specifications; the ensemble's speeds are figures others have measured. The synth is chosen at the
+top of the window, only the chosen one uses the processor, and each is found again as it was left.
+
 ## Building
 
     cmake -B build -DCMAKE_BUILD_TYPE=Release

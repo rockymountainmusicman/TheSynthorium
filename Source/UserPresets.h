@@ -1,4 +1,6 @@
 #pragma once
+
+#include <map>
 // User presets for the Umberfield plugins: a small bar with a preset list (factory presets, if the plugin has any, and your own),
 // Save, Delete and previous / next. A user preset is the plugin's whole state, so anything the plugin saves in a session
 // (for The Sculptor that includes the impulse responses themselves) is in the preset too.
@@ -73,8 +75,9 @@ class PresetBar : public juce::Component
 public:
     // factoryNames / applyFactory: the plugin's built-in presets (optional).
     PresetBar (juce::AudioProcessor& proc, juce::String pluginName,
-               juce::StringArray factory = {}, std::function<void (int)> applyFactoryPreset = {})
-        : processor (proc), plugin (std::move (pluginName)), factoryNames (std::move (factory)), applyFactory (std::move (applyFactoryPreset))
+               juce::StringArray factory = {}, std::function<void (int)> applyFactoryPreset = {},
+               std::map<int, juce::String> factoryHeadings = {})       // a heading before the preset with that number
+        : processor (proc), plugin (std::move (pluginName)), factoryNames (std::move (factory)), applyFactory (std::move (applyFactoryPreset)), headings (std::move (factoryHeadings))
     {
         box.setTextWhenNothingSelected ("Presets");
         box.setTooltip ("Factory presets and your own presets (Documents / Umberfield Presets / " + plugin + ")");
@@ -98,13 +101,20 @@ public:
         if (auto* w = dialog.getComponent()) delete w;
     }
 
+    // the settings were changed by something else than this bar
+    void forget() { currentName = {}; currentIsUser = false; box.setSelectedId (0, juce::dontSendNotification); refresh(); }
+
     void refresh()
     {
         box.clear (juce::dontSendNotification);
         if (! factoryNames.isEmpty())
         {
-            box.addSectionHeading ("Factory");
-            for (int i = 0; i < factoryNames.size(); ++i) box.addItem (factoryNames[i], factoryBase + i);
+            if (headings.empty()) box.addSectionHeading ("Factory");
+            for (int i = 0; i < factoryNames.size(); ++i)
+            {
+                if (const auto h = headings.find (i); h != headings.end()) box.addSectionHeading (h->second);
+                box.addItem (factoryNames[i], factoryBase + i);
+            }
         }
         userFiles = UserPresets::list (plugin);
         box.addSectionHeading ("Your presets");
@@ -232,6 +242,7 @@ private:
     juce::String plugin;
     juce::StringArray factoryNames;
     std::function<void (int)> applyFactory;
+    std::map<int, juce::String> headings;
     juce::Array<juce::File> userFiles;
     juce::String currentName;
     bool currentIsUser = false;

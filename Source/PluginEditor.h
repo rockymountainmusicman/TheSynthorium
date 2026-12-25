@@ -37,7 +37,9 @@ public:
     void mouseEnter (const juce::MouseEvent& e) override { over = true;  repaint(); juce::Slider::mouseEnter (e); }
     void mouseExit (const juce::MouseEvent& e) override  { over = false; repaint(); juce::Slider::mouseExit (e); }
     void placeAt (float cx, float cy);
+    struct Tone { juce::Colour light, dark, face; }; void setTone (const Tone& t) { tone = t; repaint(); }
 private:
+    Tone tone;
     juce::Point<float> centre() const { return { (float) getWidth() * 0.5f, d * 0.5f + 9.0f }; }
     const float d; const Fonts& fonts; bool over = false;
 };
@@ -52,6 +54,19 @@ private:
     struct Lit { float hz, level; }; const Sky& sky; std::vector<Lit> lit; juce::Image still; float stillScale = 0; bool dark = true;       // still: everything that does not move
     void paintStill (juce::Graphics&);
     juce::Point<float> place (float hz, float level) const;
+};
+
+// what is seen through the Comet's and the Aurora's window. A comet, or a curtain of light, for every note: sideways by its pitch, longer when the filter opens
+class Vista final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit Vista (const Analog& a) : analog (a) {}
+    void paint (juce::Graphics&) override;
+    void show (bool north);
+    void move();
+private:
+    struct Lit { float hz, cutoff, level; }; const Analog& analog; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false;
+    void paintStill (juce::Graphics&);
 };
 
 class Keys final : public juce::MidiKeyboardComponent, public juce::SettableTooltipClient
@@ -81,6 +96,10 @@ private:
     void timerCallback() override { step(); }
     float get (const char* id) const { return processor.apvts.getRawParameterValue (id)->load(); }
     void paintBack (juce::Graphics&);
+    void paintAnalog (juce::Graphics&);
+    void paintStars (juce::Graphics&);
+    void showSynth (int);
+    void place();
     void paintCard (juce::Graphics&, juce::Rectangle<float>, int slot);
     struct Back final : juce::Component { SynthoriumEditor* owner = nullptr; void paint (juce::Graphics& g) override { owner->paintBack (g); } };
 
@@ -89,9 +108,11 @@ private:
     synthorium::Look look { fonts };
     juce::Component content; Back back; juce::Path emblem;
     std::unique_ptr<ufx::PresetBar> presets;
-    synthorium::Dome dome;
+    synthorium::Dome dome; synthorium::Vista vista;
     juce::OwnedArray<synthorium::Knob> knobs;
-    juce::ComboBox boards[2], mode, octave;
+    juce::OwnedArray<synthorium::Knob> dials;                       // the analog synths' knobs; the last four of knobs serve all of them
+    enum Box { range, subShape, widthFrom, waveShape, bass, loudness, keysHow, arp, arpSpeed, ensemble, boxCount };
+    juce::ComboBox boards[2], mode, octave, chooser, boxes[boxCount]; std::unique_ptr<CA> keysLink; int synth = -1;
     synthorium::Keys keys;
     std::vector<std::unique_ptr<SA>> attachments; std::vector<std::unique_ptr<CA>> boxAttachments;
     int shown[3] { -1, -1, -1 };

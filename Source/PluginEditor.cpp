@@ -53,7 +53,7 @@ void Look::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce:
 }
 
 // ---------------------------------------------------------------- knobs: brass setting circles, as on a telescope
-Knob::Knob (const juce::String& name, const juce::String& help, float diameter, const Fonts& f) : d (diameter), fonts (f)
+Knob::Knob (const juce::String& name, const juce::String& help, float diameter, const Fonts& f) : tone { brass, brassDark, night }, d (diameter), fonts (f)
 {
     setSliderStyle (RotaryHorizontalVerticalDrag); setTextBoxStyle (NoTextBox, false, 0, 0); setMouseDragSensitivity (220);
     setName (name); setTitle (name); setTooltip (help); setWantsKeyboardFocus (true);
@@ -65,10 +65,10 @@ void Knob::paint (juce::Graphics& g)
     const auto c = centre(); const float r = d * 0.5f, angle = ((float) valueToProportionOfLength (getValue()) * 2 - 1) * sweep; auto disc = [&] (float q) { g.fillEllipse (c.x - q, c.y - q, 2 * q, 2 * q); };
     for (int i = 0; i <= 20; ++i) { const float a = ((float) i / 10 - 1) * sweep; g.setColour (a <= angle + 0.01f ? lamp : plaster.withAlpha (0.38f)); g.drawLine ({ turned (c, a, r + 3), turned (c, a, r + (i % 5 == 0 ? 8.0f : 5.5f)) }, i % 5 == 0 ? 1.8f : 1.1f); }
     g.setColour (ink); g.fillEllipse (c.x - r + 1, c.y - r + 3, 2 * r, 2 * r);
-    g.setGradientFill ({ lamp, c.x - r * 0.6f, c.y - r, brassDark, c.x + r * 0.5f, c.y + r, false }); disc (r); g.setColour (ink); g.drawEllipse (c.x - r, c.y - r, 2 * r, 2 * r, 1.4f);
+    g.setGradientFill ({ tone.light.brighter (0.35f), c.x - r * 0.6f, c.y - r, tone.dark, c.x + r * 0.5f, c.y + r, false }); disc (r); g.setColour (ink); g.drawEllipse (c.x - r, c.y - r, 2 * r, 2 * r, 1.4f);
     for (int i = 0; i < 36; ++i) { const float a = angle + (float) i * twoPi / 36; g.setColour (ink.withAlpha (0.55f)); g.drawLine ({ turned (c, a, r * 0.86f), turned (c, a, r * 0.97f) }, 1.0f); }
-    g.setColour (ink); disc (r * 0.80f); g.setGradientFill ({ brass, c.x, c.y - r * 0.7f, brassDark, c.x, c.y + r * 0.7f, false }); disc (r * 0.74f);
-    g.setColour (night); disc (r * 0.66f); g.setColour (over || hasKeyboardFocus (false) ? lamp : plaster);
+    g.setColour (ink); disc (r * 0.80f); g.setGradientFill ({ tone.light, c.x, c.y - r * 0.7f, tone.dark, c.x, c.y + r * 0.7f, false }); disc (r * 0.74f);
+    g.setColour (tone.face); disc (r * 0.66f); g.setColour (over || hasKeyboardFocus (false) ? lamp : plaster);
     juce::Path hand; hand.addTriangle (turned (c, angle - 0.5f * juce::MathConstants<float>::pi, r * 0.10f), turned (c, angle + 0.5f * juce::MathConstants<float>::pi, r * 0.10f), turned (c, angle, r * 0.62f)); g.fillPath (hand); star (g, c, r * 0.30f); g.setColour (lamp); { const auto tip = turned (c, angle, r * 0.88f); g.setColour (brick); g.fillEllipse (tip.x - r * 0.07f, tip.y - r * 0.07f, r * 0.14f, r * 0.14f); }
     auto words = getLocalBounds().toFloat().withTop (c.y + r + 6);
     g.setColour (plaster); g.setFont (Fonts::of (fonts.label, 15.5f)); g.drawText (getName(), words.removeFromTop (16), juce::Justification::centred, false);
@@ -123,6 +123,70 @@ void Dome::paint (juce::Graphics& g)
     }
 }
 
+// ---------------------------------------------------------------- the window of the Comet and the Aurora
+namespace { const juce::Colour rust (0xffc4452f), wine (0xff5a1a1c), steel (0xffd9dcd8), steelDark (0xff5d6468), iceLight (0xffbfe6dc), iceDark (0xff2f6a70), polarNight (0xff0a1c2e), glow (0xff7df0b4), violet (0xffb08cf0); }
+void Vista::show (bool north) { polar = north; still = {}; setTooltip (north ? "Every curtain of light is one note: low on the left, high on the right, taller when the filter opens" : "The comet is the note that sounds: low on the left, high on the right, with a longer tail when the filter opens"); repaint(); }
+void Vista::move()
+{
+    bool any = false; for (size_t i = 0; i < lit.size(); ++i) { const auto& s = analog.glow[i]; const float v = s.level.load (std::memory_order_relaxed), was = lit[i].level; lit[i] = { s.hz.load (std::memory_order_relaxed), s.cutoff.load (std::memory_order_relaxed), v > was ? v : was * 0.7f }; if (lit[i].level < 0.002f) lit[i].level = 0; any |= lit[i].level > 0; }
+    if (any || ! dark) repaint();
+    dark = ! any;
+}
+void Vista::paintStill (juce::Graphics& g)
+{
+    const float w = (float) getWidth(), h = (float) getHeight(); const RF all (0, 0, w, h); juce::Random q (polar ? 1884 : 1910);
+    g.setGradientFill (polar ? juce::ColourGradient (polarNight, 0, 0, juce::Colour (0xff1f5a68), 0, h, false) : juce::ColourGradient (juce::Colour (0xff151428), 0, 0, juce::Colour (0xffb5533a), 0, h * 1.05f, false)); if (! polar) { juce::ColourGradient c (juce::Colour (0xff151428), 0, 0, juce::Colour (0xffe08a4c), 0, h, false); c.addColour (0.55, juce::Colour (0xff4b2140)); g.setGradientFill (c); } g.fillRect (all);
+    for (int i = 0; i < 150; ++i) { const float r = 0.5f + 0.9f * q.nextFloat() * q.nextFloat(), y = q.nextFloat() * h * 0.62f; g.setColour (plaster.withAlpha (0.15f + 0.45f * q.nextFloat())); g.fillEllipse (q.nextFloat() * w, y, 2 * r, 2 * r); }
+    auto ridge = [&] (float base, float tall, float stride, juce::Colour c, bool snow)
+    {
+        std::vector<P> top; for (float x = -stride; x < w + stride; x += stride * (0.6f + 0.7f * q.nextFloat())) { top.push_back ({ x, base - tall * (0.35f + 0.65f * q.nextFloat()) }); x += stride * (0.4f + 0.4f * q.nextFloat()); top.push_back ({ x, base - tall * 0.15f * q.nextFloat() }); }
+        juce::Path p; p.startNewSubPath (-stride, h); for (auto t2 : top) p.lineTo (t2); p.lineTo (w + stride, h); p.closeSubPath(); g.setColour (c); g.fillPath (p);
+        if (snow) for (size_t i = 2; i + 1 < top.size(); i += 2) { const auto a = top[i], l = a + (top[i - 1] - a) * 0.42f, r2 = a + (top[i + 1] - a) * 0.42f; juce::Path s; s.startNewSubPath (a); s.lineTo (r2); s.lineTo (a.x + (r2.x - a.x) * 0.45f, r2.y - 3); s.lineTo (a.x, (l.y + r2.y) * 0.5f + 4); s.lineTo (a.x + (l.x - a.x) * 0.45f, l.y - 3); s.lineTo (l); s.closeSubPath(); g.setColour (plaster.withAlpha (0.85f)); g.fillPath (s); }
+    };
+    if (polar)
+    {
+        ridge (h - 14, 62, 80, juce::Colour (0xff16394d), true); ridge (h - 4, 30, 60, juce::Colour (0xff0d2738), false);
+        g.setColour (plaster); g.fillRect (0.0f, h - 13, w, 13.0f); g.setColour (juce::Colour (0xffa9cdd2)); g.fillRect (0.0f, h - 5, w, 5.0f);
+        // the observatory hut, its mast and a row of firs
+        const float hx = w - 190; g.setColour (ink); g.fillRect (hx, h - 34, 66.0f, 22.0f); g.fillRect (hx + 12, h - 46, 40.0f, 12.0f); { juce::Path d; d.addPieSegment (hx + 16, h - 62, 32, 32, -twoPi / 4, twoPi / 4, 0); g.fillPath (d); } g.setColour (lamp); for (int i = 0; i < 4; ++i) g.fillRect (hx + 8 + (float) i * 15, h - 28, 7.0f, 8.0f);
+        g.setColour (ink); g.drawLine (hx + 88, h - 12, hx + 88, h - 92, 2); for (float s : { -1.0f, 1.0f }) g.drawLine (hx + 88, h - 86, hx + 88 + s * 22, h - 12, 1); g.setColour (rust); g.fillEllipse (hx + 85, h - 96, 6, 6);
+        g.setColour (juce::Colour (0xff0a2029)); for (int i = 0; i < 26; ++i) { const float x = q.nextFloat() * (w - 230), s = 10 + q.nextFloat() * 14; for (int j = 0; j < 3; ++j) { juce::Path f; const float y = h - 10 - (float) j * s * 0.45f, m = s * (0.5f - 0.11f * (float) j); f.addTriangle (x - m, y, x + m, y, x, y - s * 0.8f); g.fillPath (f); } }
+    }
+    else
+    {
+        ridge (h - 26, 44, 90, juce::Colour (0xff43213a), false); ridge (h - 18, 26, 70, juce::Colour (0xff2a1730), false);
+        // a viaduct, and the streamliner on it
+        g.setColour (juce::Colour (0xff1c1222)); g.fillRect (0.0f, h - 22, w, 22.0f); g.setColour (juce::Colour (0xff6e3240)); for (float x = 10; x < w; x += 46) { juce::Path a; a.startNewSubPath (x, h); a.lineTo (x, h - 6); a.addCentredArc (x + 16, h - 6, 16, 10, 0, -twoPi / 4, twoPi / 4, false); a.lineTo (x + 32, h); a.closeSubPath(); g.fillPath (a); } g.setColour (brass); g.fillRect (0.0f, h - 23, w, 1.6f);
+        const float nose = w - 84, y = h - 24; juce::Path t2; t2.startNewSubPath (nose - 520, y); t2.lineTo (nose - 520, y - 23); t2.lineTo (nose - 62, y - 23); t2.cubicTo (nose - 22, y - 23, nose - 4, y - 14, nose, y - 3); t2.lineTo (nose - 3, y); t2.closeSubPath();
+        g.setColour (ink); g.strokePath (t2, juce::PathStrokeType (3)); g.setGradientFill ({ steel.brighter (0.3f), 0, y - 23, steelDark, 0, y, false }); g.fillPath (t2); g.setColour (rust); g.fillRect (nose - 520, y - 8, 512.0f, 3.0f); g.setColour (ink); g.fillRect (nose - 512, y - 18, 440.0f, 7.0f); g.setColour (lamp); for (float x = nose - 508; x < nose - 82; x += 13) g.fillRect (x, y - 17, 9.0f, 5.0f);
+        g.setColour (ink); for (float x : { nose - 390, nose - 256, nose - 122 }) g.fillRect (x, y - 23, 2.4f, 23.0f); g.setColour (ink); { juce::Path s; s.startNewSubPath (nose - 58, y - 19); s.lineTo (nose - 44, y - 19); s.quadraticTo (nose - 30, y - 18, nose - 24, y - 12); s.lineTo (nose - 58, y - 12); s.closeSubPath(); g.fillPath (s); }
+        g.setGradientFill ({ lamp.withAlpha (0.8f), nose, y, lamp.withAlpha (0.0f), nose + 84, y, false }); juce::Path beam; beam.addTriangle (nose - 4, y - 8, w, y - 18, w, y); g.fillPath (beam);
+    }
+    g.setColour (ink); g.drawRect (all, 3); g.setColour (polar ? iceLight : brass); g.drawRect (all.reduced (4), 1.6f);
+}
+void Vista::paint (juce::Graphics& g)
+{
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor(), w = (float) getWidth(), h = (float) getHeight();
+    if (still.isNull() || ! juce::approximatelyEqual (scale, stillScale)) { stillScale = scale; still = juce::Image (juce::Image::RGB, juce::roundToInt (w * scale), juce::roundToInt (h * scale), true); juce::Graphics q (still); q.addTransform (juce::AffineTransform::scale (scale)); paintStill (q); }
+    g.drawImageTransformed (still, juce::AffineTransform::scale (1 / scale)); if (dark) return;
+    juce::Graphics::ScopedSaveState save (g); g.reduceClipRegion (5, 5, getWidth() - 10, getHeight() - 10);
+    for (const auto& n : lit)
+    {
+        if (n.level <= 0) continue;
+        const float x = 330 + (w - 420) * juce::jlimit (0.0f, 1.0f, std::log2 (std::max (30.0f, n.hz) / 32.0f) / 6.2f), open = juce::jlimit (0.05f, 1.0f, std::log2 (std::max (40.0f, n.cutoff) / 40.0f) / 8.5f), bright = std::pow (juce::jlimit (0.0f, 1.0f, n.level), 0.45f);
+        if (polar)
+        {
+            const float foot = h - 44, tall = 30 + 92 * open; const auto top = glow.interpolatedWith (violet, 0.75f);
+            for (int i = -6; i <= 6; ++i) { const float s = 1 - std::abs ((float) i) / 7.5f, cx = x + (float) i * 7.5f, y = foot + 5 * std::sin ((float) i * 0.8f), hgt = tall * (0.62f + 0.38f * std::cos ((float) i * 1.9f)); juce::ColourGradient c (glow.withAlpha (0.78f * bright * s), 0, y, top.withAlpha (0.0f), 0, y - hgt, false); c.addColour (0.45, glow.withAlpha (0.42f * bright * s)); g.setGradientFill (c); g.fillRect (cx - 3.4f, y - hgt, 6.8f, hgt); }
+        }
+        else
+        {
+            const P head (x, 34 + 34 * (1 - open)); const float size = 5 + 9 * bright, tail = 60 + 250 * open; for (int i = 0; i < 3; ++i) { const float s = 1 - 0.3f * (float) i; juce::Path p; p.startNewSubPath (head.x, head.y - size * s * 0.9f); p.lineTo (head.x - tail * (0.6f + 0.2f * (float) i), head.y - 15 + 11 * (float) i); p.lineTo (head.x, head.y + size * s * 0.9f); p.closeSubPath(); g.setGradientFill ({ lamp.withAlpha (0.55f * bright), head.x, head.y, rust.withAlpha (0.0f), head.x - tail, head.y, false }); g.fillPath (p); }
+            g.setColour (lamp.withAlpha (0.25f)); g.fillEllipse (head.x - size * 1.7f, head.y - size * 1.7f, size * 3.4f, size * 3.4f); g.setColour (juce::Colours::white); star (g, head, size * 1.5f);
+        }
+    }
+}
+
 // ---------------------------------------------------------------- the keys
 Keys::Keys (juce::MidiKeyboardState& s, const Fonts& f) : juce::MidiKeyboardComponent (s, horizontalKeyboard), fonts (f)
 {
@@ -144,14 +208,18 @@ void Keys::drawBlackNote (int, juce::Graphics& g, RF r, bool down, bool over, ju
 // ---------------------------------------------------------------- the window
 using namespace synthorium;
 
-SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEditor (&p), processor (p), dome (p.getSky()), keys (p.keys, fonts)
+SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEditor (&p), processor (p), dome (p.getSky()), vista (p.getAnalog()), keys (p.keys, fonts)
 {
     setLookAndFeel (&look); emblem = juce::Drawable::parseSVGPath (emblemPath);
     addAndMakeVisible (content);
     back.owner = this; back.setInterceptsMouseClicks (false, false); back.setBufferedToImage (true); content.addAndMakeVisible (back);
-    juce::StringArray factory; for (int i = 0; i < processor.getNumPresets(); ++i) factory.add (processor.getPresetName (i));
-    presets = std::make_unique<ufx::PresetBar> (processor, "The Synthorium", factory, [this] (int i) { processor.applyPreset (i); }); content.addAndMakeVisible (*presets);
-    content.addAndMakeVisible (dome); content.addAndMakeVisible (keys); keys.setTooltip ("Play with the mouse: lower on a key is harder. Or use a MIDI keyboard");
+    juce::StringArray factory; std::map<int, juce::String> headings; for (int i = 0; i < processor.getNumPresets(); ++i) { if (i == 0 || processor.getPresetSynth (i) != processor.getPresetSynth (i - 1)) headings[i] = SynthoriumProcessor::getSynthName (processor.getPresetSynth (i)); factory.add (processor.getPresetName (i)); }
+    presets = std::make_unique<ufx::PresetBar> (processor, "The Synthorium", factory, [this] (int i) { processor.applyPreset (i); }, headings); content.addAndMakeVisible (*presets);
+    content.addAndMakeVisible (dome); content.addAndMakeVisible (vista); content.addAndMakeVisible (keys); keys.setTooltip ("Play with the mouse: lower on a key is harder. Or use a MIDI keyboard");
+
+    for (int i = 0; i < synthCount; ++i) chooser.addItem (SynthoriumProcessor::getSynthName (i), i + 1);
+    chooser.setTitle ("Synth"); chooser.setTooltip ("Which synth you play. The Constellation '82 is all bells, strings and tines. The Comet '82 plays one note at a time, for basses and leads. The Aurora '84 plays six, for pads, strings and brass");
+    chooser.onChange = [this] { if (const int i = chooser.getSelectedId() - 1; i >= 0 && i != processor.getSynth()) { processor.chooseSynth (i); presets->forget(); step(); } }; content.addAndMakeVisible (chooser);
 
     auto& st = processor.apvts;
     for (int s = 0; s < 2; ++s)
@@ -163,6 +231,15 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     auto list = [&] (juce::ComboBox& b, const char* id, const char* title, const char* help) { b.addItemList (dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id))->choices, 1); b.setTitle (title); b.setTooltip (help); content.addAndMakeVisible (b); boxAttachments.push_back (std::make_unique<CA> (st, id, b)); };
     list (mode, "mode", "Voices", "First Only, both Together on every key, or Split: the first voice below the Split key and the second from there up");
     list (octave, "octave", "Second octave", "Moves the second voice up or down");
+
+    list (boxes[range], "a_range", "Range", "The pitch of the oscillators, named after organ pipes: 8' is as played, 16' an octave lower");
+    list (boxes[subShape], "a_subshape", "Sub shape", "The square wave under the note: one octave down, two down, or two down and thinner");
+    list (boxes[widthFrom], "a_pwmfrom", "Width moved by", "What moves the width of the pulse, as far as Motion lets it");
+    list (boxes[waveShape], "a_lfoshape", "Wave shape", "The shape of the slow wave behind the vibrato, the filter's Wave and the pulse's Motion");
+    list (boxes[bass], "a_bass", "Bass", "Lifts or thins out the low end, before the ensemble");
+    list (boxes[loudness], "a_gate", "Loudness", "Envelope: the loudness follows Rise, Fall, Hold and Let Go. Gate: the note is simply on while the key is down");
+    list (boxes[arp], "a_arp", "Arpeggio", "Plays the keys you hold one after the other"); list (boxes[arpSpeed], "a_arprate", "Arpeggio speed", "In time with the song (120 beats a minute without one), or with the slow wave");
+    list (boxes[ensemble], "a_ensemble", "Ensemble", "The wide stereo chorus: I is slow, II is quicker, both together shimmer"); content.addAndMakeVisible (boxes[keysHow]); boxes[keysHow].setTitle ("Keys");
 
     auto percent = [] (double v) { return juce::String (juce::roundToInt (v)) + "%"; }; auto time = [] (double v) { return v >= 1000 ? juce::String (v / 1000, 1) + " s" : juce::String (juce::roundToInt (v)) + " ms"; }; auto times = [] (double v) { return "x " + juce::String (v / 100, 2); };
     auto dB = [] (double v) { return (v > 0.04 ? "+" : "") + juce::String (std::abs (v) < 0.05 ? 0.0 : v, 1) + " dB"; };
@@ -192,6 +269,17 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     knob ("room", "Room", "The hall under the dome", 46, percent);
     knob ("level", "Level", "How loud it all is", 46, dB);
 
+    auto dial = [&] (const char* id, const char* name, const char* help, std::function<juce::String (double)> text) { knob (id, name, help, 46, std::move (text)); dials.add (knobs.removeAndReturn (knobs.size() - 1)); };
+    auto hertz = [] (double v) { return v >= 1000 ? juce::String (v / 1000, 2) + " kHz" : juce::String (v, v < 10 ? 1 : 0) + " Hz"; }; auto cents = [] (double v) { return juce::String (v, v < 10 ? 1 : 0) + " cents"; };
+    dial ("a_saw", "Saw", "The sawtooth: bright and full", percent); dial ("a_pulse", "Pulse", "The pulse wave: hollow when Width is 50%, thin and reedy when it is more", percent);
+    dial ("a_sub", "Sub", "A square wave below the note, for weight", percent); dial ("a_noise", "Noise", "Wind, steam and breath", percent);
+    dial ("a_width", "Width", "How wide the pulse is", percent); dial ("a_pwm", "Motion", "How far the width moves", percent);
+    dial ("a_lforate", "Speed", "How fast the slow wave is", [] (double v) { return juce::String (v, v < 1 ? 2 : 1) + " Hz"; }); dial ("a_lfodelay", "Delay", "How long the slow wave waits after you begin to play", [] (double v) { return juce::String (v, 2) + " s"; }); dial ("a_vibrato", "Vibrato", "How far the slow wave moves the pitch. The mod wheel adds more", cents);
+    dial ("a_cutoff", "Cutoff", "How bright: the filter lets through what lies below this", hertz); dial ("a_res", "Resonance", "Sings along at the cutoff, and at the far right whistles by itself", percent); dial ("a_env", "Envelope", "How far the envelope opens the filter, or closes it when turned to the left", percent);
+    dial ("a_lfofilter", "Wave", "How far the slow wave moves the filter", percent); dial ("a_follow", "Key Follow", "Opens the filter for higher notes", percent); dial ("a_touch", "Touch", "How much playing harder makes it brighter and louder", percent);
+    dial ("a_attack", "Rise", "How slowly a note comes in", time); dial ("a_decay", "Fall", "How slowly it falls to Hold", time); dial ("a_sustain", "Hold", "How much stays while the key is down", percent); dial ("a_release", "Let Go", "How slowly a note goes after you let go", time);
+    dial ("a_glide", "Glide", "Slides from the last note to the next", time); dial ("a_life", "Drift", "Every note has a circuit of its own, and no two are quite alike. This sets how much you hear of that", percent);
+
     setResizable (true, true); setResizeLimits (baseW * 6 / 10, baseH * 6 / 10, baseW * 2, baseH * 2); getConstrainer()->setFixedAspectRatio ((double) baseW / baseH);
     step(); setSize (baseW, baseH); startTimerHz (24);
 }
@@ -199,6 +287,8 @@ SynthoriumEditor::~SynthoriumEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
 void SynthoriumEditor::step()
 {
+    if (const int s = processor.getSynth(); s != synth) showSynth (s);
+    if (synth != constellation) { vista.move(); return; }
     const int now[3] { (int) get ("first"), (int) get ("second"), (int) get ("mode") };
     if (now[0] != shown[0] || now[1] != shown[1] || now[2] != shown[2])
     {
@@ -208,6 +298,38 @@ void SynthoriumEditor::step()
         octave.setAlpha (now[2] != oneVoice ? 1.0f : 0.42f); back.repaint();
     }
     dome.move();
+}
+
+void SynthoriumEditor::showSynth (int s)
+{
+    synth = s; const bool stars = s == constellation, north = s == aurora; chooser.setSelectedId (s + 1, juce::dontSendNotification); shown[0] = -1;
+    for (auto* c : std::initializer_list<juce::Component*> { &dome, &boards[0], &boards[1], &mode, &octave }) c->setVisible (stars);
+    for (int i = 0; i < 16; ++i) knobs[i]->setVisible (stars);
+    for (auto* k : dials) k->setVisible (! stars);
+    for (int i = 0; i < boxCount; ++i) boxes[i].setVisible (! stars && (i == arp || i == arpSpeed || i == subShape ? ! north : i == bass || i == ensemble ? north : true));
+    knobs[17]->setVisible (! north); vista.setVisible (! stars); vista.show (north);
+    keysLink.reset(); boxes[keysHow].clear (juce::dontSendNotification); boxes[keysHow].addItemList (north ? juce::StringArray { "Six Notes", "All on One" } : juce::StringArray { "Strike Anew", "Tied" }, 1); keysLink = std::make_unique<CA> (processor.apvts, "a_keys", boxes[keysHow]);
+    boxes[keysHow].setTooltip (north ? "Six Notes, or all six circuits stacked on one note, tuned slightly apart by Drift" : "Strike Anew: every key starts the envelope again. Tied: a key played before the last is let go carries on");
+    const Knob::Tone tone = stars ? Knob::Tone { brass, brassDark, night } : north ? Knob::Tone { iceLight, iceDark, juce::Colour (0xff0d2f3a) } : Knob::Tone { steel, steelDark, wine };
+    for (auto* k : knobs) k->setTone (tone);
+    for (auto* k : dials) k->setTone (tone);
+    if (getWidth() > 0) { place(); back.repaint(); }
+}
+
+void SynthoriumEditor::paintAnalog (juce::Graphics& g)
+{
+    const bool north = synth == aurora; const auto accent = north ? iceLight : brass, fill = north ? juce::Colour (0xff174854) : juce::Colour (0xff7c2722), other = north ? juce::Colour (0xff1c3553) : juce::Colour (0xff33303a);
+    g.setGradientFill (north ? juce::ColourGradient (polarNight, 0, 0, juce::Colour (0xff163d4a), 0, (float) baseH, false) : juce::ColourGradient (juce::Colour (0xff201a26), 0, 0, juce::Colour (0xff40211f), 0, (float) baseH, false)); g.fillAll();
+    if (north) { g.setColour (accent.withAlpha (0.05f)); for (int i = 0; i < 28; ++i) for (int j = 0; j < 16; ++j) star (g, { 20.0f + (float) i * 40 + (float) (j % 2) * 20, 240.0f + (float) j * 34 }, 9); }
+    else { g.setColour (steel.withAlpha (0.05f)); for (int i = 0; i < 40; ++i) g.fillRect (0.0f, 236.0f + (float) i * 14, (float) baseW, 3.0f); }        // snow stars, or speed lines
+    const RF row[6] { { 14, 254, 600, 120 }, { 622, 254, 464, 120 }, { 14, 380, 600, 120 }, { 622, 380, 464, 120 }, { 14, 506, 600, 120 }, { 622, 506, 464, 120 } }; const char* const names[] { "Oscillators", "Slow Wave", "Filter", "Envelope", "Playing", "The Way Out" };
+    for (int i = 0; i < 6; ++i)
+    {
+        panel (g, row[i], (i / 2 + i) % 2 ? other : fill, accent.withAlpha (0.55f)); if (! north) for (int j = 0; j < 3; ++j) { g.setColour (steel.withAlpha (0.16f)); g.fillRect (row[i].getX() + 146, row[i].getBottom() - 16 + (float) j * 3, row[i].getWidth() - 160, 1.0f); }
+        g.setColour (accent.brighter (0.2f)); g.setFont (Fonts::of (fonts.title, 19)); g.drawText (names[i], RF (row[i].getX() + 18, row[i].getY() + 9, 130, 20), juce::Justification::centredLeft, false);
+    }
+    g.setColour (plaster); g.setFont (Fonts::of (fonts.label, 13.5f)); const char* const tags[] { "Range", "Sub", "Width Moved By", "Shape", "Bass", "Loudness", "Keys", "Arpeggio", "Speed", "Ensemble" };
+    for (int i = 0; i < boxCount; ++i) if (boxes[i].isVisible()) g.drawText (tags[i], boxes[i].getBounds().toFloat().translated (0, -14).withHeight (14).withWidth (120), juce::Justification::centredLeft, false);
 }
 
 void SynthoriumEditor::paint (juce::Graphics& g) { g.fillAll (night); }
@@ -229,15 +351,8 @@ void SynthoriumEditor::paintCard (juce::Graphics& g, RF r, int slot)
     g.setFont (Fonts::of (fonts.label, 14.5f)); g.setColour (ink); g.drawFittedText (v.about, r.reduced (18, 0).withTop (chart.getBottom() + 7).withBottom (r.getBottom() - 11).toNearestInt(), juce::Justification::centred, 2, 1.0f);
 }
 
-void SynthoriumEditor::paintBack (juce::Graphics& g)
+void SynthoriumEditor::paintStars (juce::Graphics& g)
 {
-    g.setGradientFill ({ juce::Colour (0xff101c30), 0, 0, dusk.darker (0.35f), 0, (float) baseH, false }); g.fillAll();
-    { g.setColour (brass.withAlpha (0.07f)); for (int i = 0; i < 25; ++i) { const float b = ((float) i / 12 - 1) * 1.5f; juce::Path ray; const P o (baseW * 0.5f, 330); ray.addTriangle (o, turned (o, b - 0.03f, 900), turned (o, b + 0.03f, 900)); g.fillPath (ray); } }      // a sunburst behind the dome
-    // the frieze over the door
-    g.setColour (plaster); g.fillRect (0, 0, baseW, 58); g.setColour (ink); g.fillRect (0, 58, baseW, 3); g.setColour (brass); g.fillRect (0, 61, baseW, 5); g.setColour (ink); g.fillRect (0, 66, baseW, 2);
-    g.setFont (Fonts::of (fonts.title, 41)); g.setColour (brass.withAlpha (0.55f)); g.drawText ("The Synthorium", 24, 9, 400, 46, juce::Justification::centredLeft, false); g.setColour (ink); g.drawText ("The Synthorium", 22, 7, 400, 46, juce::Justification::centredLeft, false);
-    for (int i = 0; i < 3; ++i) { g.setColour (i == 1 ? brick : brass); star (g, { 336.0f + (float) i * 22, 30.0f }, i == 1 ? 11.0f : 7.0f); }
-
     paintCard (g, { 14, 80, 300, 262 }, 0); paintCard (g, { (float) baseW - 314, 80, 300, 262 }, 1);
     // the steps under the dome, with the instrument's name
     for (int i = 0; i < 3; ++i) { const float q = (float) (2 - i) * 9; const RF s (332 + q, 321 + (float) i * 9, (float) baseW - 664 - 2 * q, 10); g.setColour (i == 1 ? plaster : stone); g.fillRect (s); g.setColour (ink); g.drawRect (s, 1.2f); }
@@ -245,6 +360,19 @@ void SynthoriumEditor::paintBack (juce::Graphics& g)
 
     panel (g, { 14, 354, (float) baseW - 28, 130 }, brick.darker (0.25f), lamp.withAlpha (0.5f)); panel (g, { 14, 494, 650, 130 }, juce::Colour (0xff1d3a4f), lamp.withAlpha (0.4f)); panel (g, { 674, 494, (float) baseW - 688, 130 }, juce::Colour (0xff1d3a4f), lamp.withAlpha (0.4f));
     g.setColour (plaster); g.setFont (Fonts::of (fonts.label, 14.5f)); auto tag = [&] (const char* t, const juce::Component& c) { g.drawText (t, RF ((float) c.getX(), (float) c.getY() - 17, 130, 16), juce::Justification::centredLeft, false); }; tag ("Voices", mode); tag ("Second Octave", octave);
+}
+
+void SynthoriumEditor::paintBack (juce::Graphics& g)
+{
+    const bool stars = synth <= constellation; if (! stars) paintAnalog (g);
+    else { g.setGradientFill ({ juce::Colour (0xff101c30), 0, 0, dusk.darker (0.35f), 0, (float) baseH, false }); g.fillAll();
+    { g.setColour (brass.withAlpha (0.07f)); for (int i = 0; i < 25; ++i) { const float b = ((float) i / 12 - 1) * 1.5f; juce::Path ray; const P o (baseW * 0.5f, 330); ray.addTriangle (o, turned (o, b - 0.03f, 900), turned (o, b + 0.03f, 900)); g.fillPath (ray); } }      // a sunburst behind the dome
+    }
+    // the frieze over the door
+    g.setColour (plaster); g.fillRect (0, 0, baseW, 58); g.setColour (ink); g.fillRect (0, 58, baseW, 3); g.setColour (synth == aurora ? iceDark : synth == comet ? rust : brass); g.fillRect (0, 61, baseW, 5); g.setColour (ink); g.fillRect (0, 66, baseW, 2);
+    g.setFont (Fonts::of (fonts.title, 41)); g.setColour (brass.withAlpha (0.55f)); g.drawText ("The Synthorium", 24, 9, 400, 46, juce::Justification::centredLeft, false); g.setColour (ink); g.drawText ("The Synthorium", 22, 7, 400, 46, juce::Justification::centredLeft, false);
+    for (int i = 0; i < 3; ++i) { g.setColour (i == 1 ? brick : brass); star (g, { 336.0f + (float) i * 22, 30.0f }, i == 1 ? 11.0f : 7.0f); }
+    if (stars) paintStars (g);
 
     const auto k = keys.getBounds().toFloat(); g.setColour (ink); g.fillRect (k.expanded (8, 7)); g.setColour (brass); g.drawRect (k.expanded (8, 7), 1.4f); g.setColour (brick); g.fillRect (k.getX(), k.getY() - 4, k.getWidth(), 4.0f);
     g.setColour (plaster); g.fillPath (emblem, emblem.getTransformToScaleToFit ({ 1022, 646, 44, 44 }, true)); g.setFont (Fonts::of (fonts.title, 17)); g.drawText ("Umberfield", 994, 694, 100, 20, juce::Justification::centred, false); g.setFont (Fonts::of (fonts.label, 13)); g.drawText ("Audio", 994, 713, 100, 16, juce::Justification::centred, false);
@@ -252,13 +380,23 @@ void SynthoriumEditor::paintBack (juce::Graphics& g)
 
 void SynthoriumEditor::resized()
 {
-    content.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) baseW)); content.setBounds (0, 0, baseW, baseH);
-    presets->setBounds (560, 15, baseW - 580, 29); dome.setBounds (330, 72, baseW - 660, 272);
+    content.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) baseW)); content.setBounds (0, 0, baseW, baseH); place(); back.setBounds (content.getLocalBounds()); back.repaint();
+}
+void SynthoriumEditor::place()
+{
+    chooser.setBounds (398, 15, 156, 29); vista.setBounds (14, 78, baseW - 28, 168);
+    presets->setBounds (566, 15, baseW - 586, 29); dome.setBounds (330, 72, baseW - 660, 272);
     boards[0].setBounds (34, 122, 260, 29); boards[1].setBounds (baseW - 294, 122, 260, 29);
     const float top[10] { 76, 192, 296, 398, 500, 602, 704, 806, 908, 1012 }; for (int i = 0; i < 10; ++i) knobs[i]->placeAt (top[i], i == 0 ? 401.0f : 402.0f);
     mode.setBounds (32, 526, 118, 26); octave.setBounds (32, 580, 118, 26);
     const float left[6] { 202, 284, 366, 448, 530, 610 }; for (int i = 0; i < 6; ++i) knobs[10 + i]->placeAt (left[i], 542);
     const float right[4] { 730, 828, 926, 1024 }; for (int i = 0; i < 4; ++i) knobs[16 + i]->placeAt (right[i], 542);
     keys.setBounds (24, 644, 954, 110); keys.setKeyWidth (954.0f / 36.0f);
-    back.setBounds (content.getLocalBounds()); back.repaint();
+    if (synth <= constellation) return;
+    auto box = [&] (int i, int x, int y) { boxes[i].setBounds (x, y, 122, 23); }; const bool north = synth == aurora;
+    box (range, 32, 298); if (north) box (widthFrom, 32, 339); else { box (subShape, 32, 339); box (widthFrom, 640, 339); }
+    box (waveShape, 640, 298); box (bass, 32, 424); box (loudness, 640, 424); box (keysHow, 32, 550); box (ensemble, 176, 550); box (arp, 176, 550); box (arpSpeed, 176, 591);
+    auto line = [&] (int from, int n, float x, float gap, float y) { for (int i = 0; i < n; ++i) dials[from + i]->placeAt (x + (float) i * gap, y); };
+    line (0, 6, 198, 75, 298); line (6, 3, 830, 96, 298); line (9, 6, 198, 75, 424); line (15, 4, 810, 80, 424); line (19, 2, 400, 110, 550);
+    if (north) { const float x[] { 830, 0, 926, 1022 }; for (int i = 0; i < 4; ++i) if (i != 1) knobs[16 + i]->placeAt (x[i], 550); } else for (int i = 0; i < 4; ++i) knobs[16 + i]->placeAt (810 + (float) i * 80, 550);
 }

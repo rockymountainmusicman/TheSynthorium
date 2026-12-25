@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TheSynthorium VERSION 0.1.0 LANGUAGES C CXX)
+project(TheSynthorium VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +40,9 @@ target_sources(TheSynthorium PRIVATE
     Source/UserPresets.h
     Source/Fonts.h
     Source/Emblem.h
+    Source/AnalogPresets.inc
+    Source/dsp/Output.h
+    Source/dsp/Analog.h
     Source/dsp/Voices.h
     Source/dsp/Sky.h)
 
@@ -66,6 +69,9 @@ enable_testing()
 add_executable(SynthoriumDspTest tests/DspTest.cpp)
 target_include_directories(SynthoriumDspTest PRIVATE Source/dsp)
 add_test(NAME SynthoriumDspTest COMMAND SynthoriumDspTest)
+add_executable(SynthoriumAnalogTest tests/AnalogTest.cpp)
+target_include_directories(SynthoriumAnalogTest PRIVATE Source/dsp)
+add_test(NAME SynthoriumAnalogTest COMMAND SynthoriumAnalogTest)
 
 # ---- the panel to PNG, the listening clip, and the plugin's own checks ----
 #   cmake --build build --target PluginTest, then run it with a folder to draw into (on Linux without a screen: xvfb-run)

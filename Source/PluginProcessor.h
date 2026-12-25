@@ -1,9 +1,14 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "dsp/Analog.h"
 #include "dsp/Sky.h"
+#include <map>
 
-// The Synthorium: classic synthesizers without samples. The first is the Constellation '82; its engine is dsp/Sky.h and its voices are dsp/Voices.h.
+// The Synthorium: classic synthesizers without samples. The Constellation '82 is dsp/Sky.h with the voices of
+// dsp/Voices.h; the Comet '82 and the Aurora '84 are dsp/Analog.h. One plays at a time, and only that one costs anything.
+enum Synth { constellation, comet, aurora, synthCount };
+
 class SynthoriumProcessor final : public juce::AudioProcessor
 {
 public:
@@ -35,17 +40,27 @@ public:
 
     int getNumPresets() const;
     juce::String getPresetName (int index) const;
+    int getPresetSynth (int index) const;
     void applyPreset (int index);
+    int getSynth() const { return (int) which->load(); }
+    static juce::String getSynthName (int);
+    void chooseSynth (int);                                         // from the panel: every synth is found again as it was left
     void chooseVoice (int slot, int which);                         // from the panel: the first voice brings its usual vibrato, chorus and room along
 
     juce::MidiKeyboardState keys;
-    const synthorium::Sky& getSky() const { return sky; }           // the picture reads the stars, nothing else
+    const synthorium::Sky& getSky() const { return sky; }           // the picture reads what is sounding, nothing else
+    const synthorium::Analog& getAnalog() const { return analog; }
 
 private:
     void event (const juce::MidiMessage&);
     void read();
 
-    std::vector<std::atomic<float>*> knobs;
+    void render (float* left, float* right, int n);
+    void silence();
+    void keep();
+
+    std::vector<std::atomic<float>*> knobs, dials; std::atomic<float>* which = nullptr; std::map<int, std::vector<float>> left;       // left: how each synth was left
+    synthorium::Analog analog; synthorium::AnalogSettings nowAnalog; int playing = 0; float lastPeak = 0;
     synthorium::Sky sky; synthorium::Settings now; int first = 0, second = 0;
     std::atomic<bool> panic { false };
 
