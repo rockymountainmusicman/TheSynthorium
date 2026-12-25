@@ -8,7 +8,8 @@ namespace
     const char* const order[] = { "first", "second", "mode", "split", "octave", "mix", "detune", "timbre", "timbretouch", "loudtouch", "metal", "bright", "life",
                                   "attack", "decay", "release", "glide", "vibspeed", "vibdepth", "vibdelay", "warmth", "chorus", "room", "level" };
     const char* const analogOrder[] = { "a_range", "a_saw", "a_pulse", "a_sub", "a_subshape", "a_noise", "a_width", "a_pwm", "a_pwmfrom", "a_cutoff", "a_res", "a_env", "a_lfofilter", "a_follow", "a_touch",
-                                        "a_attack", "a_decay", "a_sustain", "a_release", "a_gate", "a_lforate", "a_lfoshape", "a_lfodelay", "a_vibrato", "a_glide", "a_life", "a_keys", "a_bass", "a_ensemble", "a_arp", "a_arprate" };
+                                        "a_attack", "a_decay", "a_sustain", "a_release", "a_gate", "a_lforate", "a_lfoshape", "a_lfodelay", "a_vibrato", "a_glide", "a_life", "a_keys", "a_bass", "a_ensemble", "a_arp", "a_arprate",
+                                        "a_level2", "a_wave2", "a_range2", "a_fine", "a_cross", "a_sync", "a_pitchenv", "a_slope", "a_fattack", "a_fdecay", "a_fsustain", "a_frelease", "a_span" };
     const char* const wayOut[] = { "warmth", "chorus", "room", "level" };
     juce::String keyName (int k) { return juce::MidiMessage::getMidiNoteName (k, true, true, 4); }
 }
@@ -48,7 +49,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthoriumProcessor::createL
     knob ("level", "Level", -30, 12, 0.1f, 0);
 
     // the Comet and the Aurora
-    list ("synth", "Synth", { SynthoriumProcessor::getSynthName (0), SynthoriumProcessor::getSynthName (1), SynthoriumProcessor::getSynthName (2) }, constellation);
+    list ("synth", "Synth", { SynthoriumProcessor::getSynthName (0), SynthoriumProcessor::getSynthName (1), SynthoriumProcessor::getSynthName (2), SynthoriumProcessor::getSynthName (3) }, constellation);
     list ("a_range", "Range", { "16'", "8'", "4'", "2'" }, 1);
     knob ("a_saw", "Saw", 0, 100, 1, 100); knob ("a_pulse", "Pulse", 0, 100, 1, 0); knob ("a_sub", "Sub", 0, 100, 1, 0);
     list ("a_subshape", "Sub Shape", { "1 Octave Down", "2 Octaves Down", "2 Down, Thin" }, 0);
@@ -61,7 +62,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthoriumProcessor::createL
     knob ("a_lforate", "Wave Speed", 0.1f, 30, 0.01f, 5, 3); list ("a_lfoshape", "Wave Shape", { "Triangle", "Square", "Random", "Noise" }, 0); knob ("a_lfodelay", "Wave Delay", 0, 3, 0.01f, 0, 0.7f);
     knob ("a_vibrato", "Vibrato", 0, 400, 0.5f, 0, 40); knob ("a_glide", "Portamento", 0, 3000, 1, 0, 250); knob ("a_life", "Drift", 0, 100, 1, 40);
     list ("a_keys", "Keys", { "Normal", "Special" }, 0); list ("a_bass", "Bass", { "More", "As It Is", "Less", "Least" }, 1); list ("a_ensemble", "Ensemble", { "Off", "I", "II", "I + II" }, 0);
-    list ("a_arp", "Arpeggio", { "Off", "Up", "Down", "Up and Down" }, 0); list ("a_arprate", "Arpeggio Speed", { "1/4", "1/8", "1/8 Triplet", "1/16", "1/16 Triplet", "1/32", "Slow Wave" }, 3);
+    list ("a_arp", "Arpeggio", { "Off", "Up", "Down", "Up and Down", "Random" }, 0); list ("a_arprate", "Arpeggio Speed", { "1/4", "1/8", "1/8 Triplet", "1/16", "1/16 Triplet", "1/32", "Slow Wave" }, 3);
+    // the Meridian's second oscillator and second envelope
+    knob ("a_level2", "Second Level", 0, 100, 1, 0); list ("a_wave2", "Second Wave", { "Saw", "Pulse", "Triangle", "Sine" }, 0); list ("a_range2", "Second Range", { "16'", "8'", "4'", "2'", "Slow" }, 1);
+    knob ("a_fine", "Fine Tune", -50, 50, 0.5f, 0); knob ("a_cross", "Cross Modulation", 0, 100, 0.5f, 0); list ("a_sync", "Sync", { "Off", "On" }, 0); knob ("a_pitchenv", "Pitch Envelope", -24, 24, 0.5f, 0);
+    list ("a_slope", "Slope", { "24 dB", "12 dB" }, 0);
+    knob ("a_fattack", "Filter Rise", 1.5f, 4000, 0.1f, 2, 250); knob ("a_fdecay", "Filter Fall", 2, 12000, 0.1f, 500, 700); knob ("a_fsustain", "Filter Hold", 0, 100, 1, 50); knob ("a_frelease", "Filter Let Go", 2, 12000, 0.1f, 300, 700);
+    list ("a_span", "Arpeggio Octaves", { "1 Octave", "2 Octaves", "3 Octaves", "4 Octaves" }, 0);
     return layout;
 }
 
@@ -72,7 +79,7 @@ SynthoriumProcessor::SynthoriumProcessor()
     for (auto* s : analogOrder) dials.push_back (apvts.getRawParameterValue (s));
     which = apvts.getRawParameterValue ("synth"); sky.prepare (48000); analog.prepare (48000);
 }
-juce::String SynthoriumProcessor::getSynthName (int i) { static const char* const n[] { "Constellation '82", "Comet '82", "Aurora '84" }; return n[juce::jlimit (0, (int) synthCount - 1, i)]; }
+juce::String SynthoriumProcessor::getSynthName (int i) { static const char* const n[] { "Constellation '82", "Comet '82", "Aurora '84", "Meridian '81" }; return n[juce::jlimit (0, (int) synthCount - 1, i)]; }
 
 bool SynthoriumProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
@@ -98,7 +105,10 @@ void SynthoriumProcessor::read()
     a.attack = dial() / 1000; a.decay = dial() / 1000; a.sustain = dial() / 100; a.release = dial() / 1000; a.gate = dial() > 0.5f;
     a.lfoRate = dial(); a.lfoShape = (int) dial(); a.lfoDelay = dial(); a.vibrato = dial(); a.glide = dial() / 1000; a.life = dial() / 100;
     const bool special = dial() > 0.5f; a.mono = playing == comet; a.legato = a.mono && special; a.unison = ! a.mono && special; a.thin = (int) dial(); a.ensemble = (int) dial(); if (a.mono) a.ensemble = 0;
-    a.arp = (int) dial(); if (! a.mono) a.arp = arpOff; const int speed = (int) dial(); static const double steps[] { 1, 0.5, 1.0 / 3, 0.25, 1.0 / 6, 0.125 };
+    a.arp = (int) dial(); if (playing == aurora) a.arp = arpOff; const int speed = (int) dial(); static const double steps[] { 1, 0.5, 1.0 / 3, 0.25, 1.0 / 6, 0.125 };
+    a.level2 = dial() / 100; a.wave2 = (int) dial(); a.octave2 = (int) dial() - 1; if (a.octave2 == 3) a.octave2 = -3;
+    a.fine = dial(); a.cross = dial() / 100; a.sync = dial() > 0.5f; a.pitchEnvelope = dial(); a.gentle = dial() > 0.5f; a.fAttack = dial() / 1000; a.fDecay = dial() / 1000; a.fSustain = dial() / 100; a.fRelease = dial() / 1000; a.span = 1 + (int) dial();
+    a.two = playing == meridian; a.notes = a.two ? 8 : 6; if (a.two) a.ensemble = 0; else { a.gentle = false; a.span = 1; }
     a.bpm = 120; a.playing = false; if (auto* head = getPlayHead()) if (const auto pos = head->getPosition()) { if (const auto b = pos->getBpm(); b && *b > 1) a.bpm = *b; if (const auto q = pos->getPpqPosition(); q && pos->getIsPlaying()) { a.playing = true; a.beat = *q; } }
     if (speed == 6) { a.arpStep = a.bpm / 60 / a.lfoRate; a.playing = false; } else a.arpStep = steps[speed];
 }

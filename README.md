@@ -36,7 +36,14 @@ four-stage filter that sings and at the far end whistles by itself. With an arpe
 Six notes, for pads, strings and brass, after Roland's Juno-106 of 1984: one oscillator with saw, pulse, sub and noise for every note, the bass switch,
 the same kind of filter, and the wide stereo ensemble in its I, II and I + II positions. 14 presets.
 
-Both share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
+## Meridian '81
+
+![Meridian '81](docs/Meridian-81.png)
+
+The big one: eight notes of two oscillators each, after Roland's Jupiter-8 of 1981. The second oscillator can bend the first (Cross) and start it over
+at every turn (Sync), the filter has an envelope of its own and two slopes, and the arpeggiator climbs over up to four octaves. 16 presets.
+
+All three share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
 others (Drift). The ranges are from Roland's published specifications; the ensemble's speeds are figures others have measured. The synth is chosen at the
 top of the window, only the chosen one uses the processor, and each is found again as it was left.
 

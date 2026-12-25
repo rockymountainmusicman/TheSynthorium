@@ -56,16 +56,16 @@ private:
     juce::Point<float> place (float hz, float level) const;
 };
 
-// what is seen through the Comet's and the Aurora's window. A comet, or a curtain of light, for every note: sideways by its pitch, longer when the filter opens
+// what is seen through the window of the Comet, the Aurora and the Meridian. A comet, a curtain of light or a searchlight for every note: sideways by its pitch, longer when the filter opens
 class Vista final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit Vista (const Analog& a) : analog (a) {}
     void paint (juce::Graphics&) override;
-    void show (bool north);
+    void show (int synth);
     void move();
 private:
-    struct Lit { float hz, cutoff, level; }; const Analog& analog; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false;
+    struct Lit { float hz, cutoff, level; }; const Analog& analog; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false, city = false;
     void paintStill (juce::Graphics&);
 };
 
@@ -99,6 +99,7 @@ private:
     void paintAnalog (juce::Graphics&);
     void paintStars (juce::Graphics&);
     void showSynth (int);
+    juce::Rectangle<float> panelAt (int) const; int panelCount() const { return synth == meridian ? 8 : 6; }
     void place();
     void paintCard (juce::Graphics&, juce::Rectangle<float>, int slot);
     struct Back final : juce::Component { SynthoriumEditor* owner = nullptr; void paint (juce::Graphics& g) override { owner->paintBack (g); } };
@@ -111,7 +112,7 @@ private:
     synthorium::Dome dome; synthorium::Vista vista;
     juce::OwnedArray<synthorium::Knob> knobs;
     juce::OwnedArray<synthorium::Knob> dials;                       // the analog synths' knobs; the last four of knobs serve all of them
-    enum Box { range, subShape, widthFrom, waveShape, bass, loudness, keysHow, arp, arpSpeed, ensemble, boxCount };
+    enum Box { range, subShape, widthFrom, waveShape, bass, loudness, keysHow, arp, arpSpeed, ensemble, range2, wave2, sync, slope, span, boxCount };
     juce::ComboBox boards[2], mode, octave, chooser, boxes[boxCount]; std::unique_ptr<CA> keysLink; int synth = -1;
     synthorium::Keys keys;
     std::vector<std::unique_ptr<SA>> attachments; std::vector<std::unique_ptr<CA>> boxAttachments;

@@ -6,8 +6,8 @@
 #include <map>
 
 // The Synthorium: classic synthesizers without samples. The Constellation '82 is dsp/Sky.h with the voices of
-// dsp/Voices.h; the Comet '82 and the Aurora '84 are dsp/Analog.h. One plays at a time, and only that one costs anything.
-enum Synth { constellation, comet, aurora, synthCount };
+// dsp/Voices.h; the Comet '82, the Aurora '84 and the Meridian '81 are dsp/Analog.h. One plays at a time, and only that one costs anything.
+enum Synth { constellation, comet, aurora, meridian, synthCount };
 
 class SynthoriumProcessor final : public juce::AudioProcessor
 {
