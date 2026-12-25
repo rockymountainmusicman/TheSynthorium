@@ -412,7 +412,7 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     recorder.setColour (juce::TextButton::buttonColourId, brick); recorder.setColour (juce::TextButton::textColourOffId, plaster);
     midiPage.setTooltip ("The notes: open a MIDI file, change it, save it, or drag it into your DAW. You can also drop a MIDI file on the window"); midiPage.onClick = [this] { showSong (! paper.isVisible(), paperTall); };
     for (auto* b : { &player, &recorder, &midiPage }) content.addAndMakeVisible (b);
-    paper.onClose = [this] { showSong (false, paperTall); }; paper.onHeight = [this] { showSong (true, ! paperTall); }; paper.onRecord = [this] { if (keys.isShowing()) keys.grabKeyboardFocus(); }; content.addChildComponent (paper);
+    space.onPress = [this] { return paper.spaceBar(); }; paper.onClose = [this] { showSong (false, paperTall); }; paper.onHeight = [this] { showSong (true, ! paperTall); }; paper.onRecord = [this] { if (keys.isShowing()) keys.grabKeyboardFocus(); }; content.addChildComponent (paper);
     step(); setSize (baseW, baseH); startTimerHz (24);
 }
 SynthoriumEditor::~SynthoriumEditor() { stopTimer(); setLookAndFeel (nullptr); }
@@ -421,7 +421,8 @@ void SynthoriumEditor::showSong (bool shown_, bool tall)
 {
     paperTall = tall; paper.setTall (tall); paper.setBounds (14, 74, baseW - 28, tall ? 556 : 288); paper.setVisible (shown_); if (shown_) { paper.toFront (false); paper.move(); }
 }
-bool SynthoriumEditor::keyPressed (const juce::KeyPress& k) { if (! paper.isVisible() || ! k.isKeyCode (juce::KeyPress::spaceKey)) return false; player.triggerClick(); return true; }        // the space bar, also while the keyboard has the keys
+bool SynthoriumEditor::keyPressed (const juce::KeyPress& k) { return paper.isVisible() && ! paper.ours() && k.isKeyCode (juce::KeyPress::spaceKey) && paper.spaceBar(); }        // in a DAW, also while the keyboard has the keys
+void SynthoriumEditor::parentHierarchyChanged() { AudioProcessorEditor::parentHierarchyChanged(); space.watch (paper.ours() && getParentComponent() != nullptr ? getTopLevelComponent() : nullptr); }
 
 void SynthoriumEditor::step()
 {

@@ -223,7 +223,7 @@ void SynthoriumProcessor::turnSong (juce::MidiBuffer& out, int samples)
     else if (rolling && (moved || edited)) { letGo (out); findPlace (out, moved && ! recording ? songFrom.load() : songBeat); }
     if (! rolling) return;
     const bool follows = clock.playing && ! (recording && ! alongside);
-    if (follows && std::abs (clock.beat - songBeat) > 0.1) { letGo (out); findPlace (out, clock.beat); if (recording) recordFrom = juce::jmin (recordFrom.load(), barOf (clock.beat)); }      // the DAW jumped, or went round its loop
+    if (follows && std::abs (clock.beat - songBeat) > juce::jmax (0.1, 1.5 * samples * clock.bpm / 60 / getSampleRate())) { letGo (out); findPlace (out, clock.beat); if (recording) recordFrom = juce::jmin (recordFrom.load(), barOf (clock.beat)); }      // the DAW jumped, or went round its loop
     const double steady = ! clock.there ? 0.0 : ! follows ? clock.bpm / 60 / getSampleRate() : juce::jmax (1.0e-9, (clock.beat + samples * clock.bpm / 60 / getSampleRate() - songBeat) / samples);      // up to exactly where the DAW will be
 
     const auto& e = performance->events; const auto& t = performance->tempos;

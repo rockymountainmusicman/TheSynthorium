@@ -77,6 +77,7 @@ top of the window, only the chosen one uses the processor, and each is found aga
   play as written, and presets leave it where it is.
 - **Play** plays the song on whichever synth is chosen, while you turn its knobs.
 - **Save MIDI** writes a file.
+- The **space bar** plays and stops the song, whatever page is showing. In a DAW with DAW Sync on it is left to the DAW.
 - **DAW Sync**, on the MIDI page, plays the song with your DAW: at its tempo, in its place, starting and stopping with it, and round its loops. The song begins at
   the start of the project. With Sync on and the DAW running, Record goes straight in at the DAW's place. Sessions saved before this version open with it off.
 - **Drag to DAW** carries the song onto a track as MIDI. DAW Sync goes off then, so that the track and the song don't play at once.

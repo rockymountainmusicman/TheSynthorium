@@ -46,6 +46,21 @@ void midiTests (const juce::File& dir)
         v.keyPressed ({ 'a', juce::ModifierKeys::commandModifier, 0 }); v.keyPressed (juce::KeyPress (juce::KeyPress::upKey)); CHECK (w.getSong().notes[0].key == 61 && w.getSong().notes[3].key == 64, "arrows move the chosen notes"); ed->showSong (true, true); shot ("tall"); play (w, {}, 96000); for (int k = 0; k < 128; ++k) CHECK (! w.keys.isNoteOn (1, k), "the page leaves no key down");
     }
     synctest::all<SynthoriumProcessor, synthorium::Song> ([] (bool ok, const juce::String& what) { CHECK (ok, "sync: " + what); }, [] (auto& p) { return p.isSongPlaying(); }, [] (auto& p) { return p.songPosition(); }, [] (auto& p, bool go) { p.playSong (go); });
+    {   // the space bar: in our own window from any page, in a DAW only when the DAW does not lead
+        const juce::KeyPress bar (juce::KeyPress::spaceKey); auto make = [] (bool ours) { juce::AudioProcessor::setTypeOfNextNewPlugin (ours ? juce::AudioProcessor::wrapperType_Standalone : juce::AudioProcessor::wrapperType_VST3); auto w = std::make_unique<SynthoriumProcessor>(); juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined); w->setPlayConfigDetails (0, 2, 48000, 480); w->prepareToPlay (48000, 480); return w; };
+        for (bool page : { false, true })
+        {
+            auto w = make (true); juce::Component window; window.setSize (1100, 800); std::unique_ptr<SynthoriumEditor> ed (dynamic_cast<SynthoriumEditor*> (w->createEditor())); window.addAndMakeVisible (*ed); ed->showSong (page); auto& ear = ed->getSpaceForTests();
+           #if ! JUCE_LINUX                                          // the build machine's Linux display has no window manager, and no window opens without one
+            window.addToDesktop (juce::ComponentPeer::windowHasTitleBar | juce::ComponentPeer::windowAppearsOnTaskbar); window.setVisible (true);
+           #endif
+            auto press = [&] { if (auto* peer = window.getPeer()) peer->handleKeyPress (bar); else ear.keyPressed (bar, &window); }; auto lift = [&] { if (auto* peer = window.getPeer()) peer->handleKeyUpOrDown (false); else ear.keyStateChanged (false, &window); };
+            press(); CHECK (w->isSongPlaying(), "space: it plays"); press(); CHECK (w->isSongPlaying(), "space: held down it counts once"); lift(); press(); CHECK (! w->isSongPlaying(), "space: it stops"); lift();
+            w->record(); press(); CHECK (! w->isSongPlaying(), "space: it ends a recording"); lift(); window.removeChildComponent (ed.get()); press(); CHECK (! w->isSongPlaying(), "space: a closed panel hears nothing");
+        }
+        auto w = make (false); std::unique_ptr<SynthoriumEditor> ed (dynamic_cast<SynthoriumEditor*> (w->createEditor())); synctest::Daw daw; w->setPlayHead (&daw); play (*w, {}, 480, 480); CHECK (! ed->keyPressed (bar), "space: not without the page"); ed->showSong (true); CHECK (! ed->keyPressed (bar) && ! ed->getSongView().keyPressed (bar) && ! w->isSongPlaying(), "space: left to the DAW that leads");
+        w->clock.on = false; CHECK (ed->getSongView().keyPressed (bar) && w->isSongPlaying() && ed->keyPressed (bar) && ! w->isSongPlaying(), "space: ours again with Sync off"); w->setPlayHead (nullptr);
+    }
     {   // sheet music
         scoretest::all<synthorium::Song> ([] (bool ok, const juce::String& what) { CHECK (ok, "score: " + what); });
         SynthoriumProcessor w; w.setPlayConfigDetails (0, 2, 48000, 512); w.prepareToPlay (48000, 512); std::unique_ptr<SynthoriumEditor> ed (dynamic_cast<SynthoriumEditor*> (w.createEditor())); auto& v = ed->getSongView(); auto& page = v.getScoreForTests();

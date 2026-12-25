@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "UserPresets.h"
 #include "SongView.h"
+#include "SpaceBar.h"
 
 // The face of The Synthorium: a 1930s planetarium. Every star under the dome is one oscillator that is sounding: low notes on the left, high ones on
 // the right, and brighter when louder. Lines join the stars of one note into its constellation. The dome is only drawn anew while something sounds.
@@ -125,6 +126,8 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && synthorium::SongView::opens (f[0]) && ! juce::File (f[0]).isAChildOf (synthorium::SongView::carried()); }
     void filesDropped (const juce::StringArray& f, int, int) override { if (isInterestedInFileDrag (f)) { showSong (true, paperTall); paper.openFile (juce::File (f[0])); } }
     bool keyPressed (const juce::KeyPress&) override;
+    void parentHierarchyChanged() override;
+    SpaceBar& getSpaceForTests() { return space; }
     static constexpr int baseW = 1100, baseH = 768;
 
 private:
@@ -157,6 +160,7 @@ private:
     juce::TextButton player { "Play" }, recorder { "Record" }, midiPage { "MIDI" }; synthorium::SongView paper { processor, fonts }; bool paperTall = false;
     std::vector<std::unique_ptr<SA>> attachments; std::vector<std::unique_ptr<CA>> boxAttachments;
     int shown[3] { -1, -1, -1 };
+    SpaceBar space;
     juce::TooltipWindow tips { this, 600 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthoriumEditor)
