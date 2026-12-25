@@ -45,6 +45,25 @@ private:
     const float d; const Fonts& fonts; bool over = false;
 };
 
+// Transpose, beside the keys: down, the number of semitones, up. The number itself goes back to 0 with a double click
+class Shifter final : public juce::Slider
+{
+public:
+    explicit Shifter (const Fonts&);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override {}
+    void mouseUp (const juce::MouseEvent&) override { pressed = 0; repaint(); }
+    void mouseMove (const juce::MouseEvent& e) override { over = side (e.position); repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { over = 0; repaint(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (side (e.position) == 0) turnTo (0); }
+    juce::Rectangle<float> button (int which) const { return { which < 0 ? 9.0f : (float) getWidth() - 40, (float) getHeight() - 42, 31, 31 }; }
+private:
+    int side (juce::Point<float> p) const { return button (-1).contains (p) ? -1 : button (1).contains (p) ? 1 : 0; }
+    void turnTo (double v) { ScopedDragNotification change (*this); setValue (v, juce::sendNotificationSync); }
+    const Fonts& fonts; int over = 0, pressed = 0;
+};
+
 // a drawbar, as on a theatre organ: pull it down for more
 class Drawbar final : public juce::Slider
 {
@@ -134,7 +153,7 @@ private:
     juce::OwnedArray<synthorium::Drawbar> bars;                     // the Solstice: two halves, then the whole, then the way out
     enum Box { range, subShape, widthFrom, waveShape, bass, loudness, keysHow, arp, arpSpeed, ensemble, range2, wave2, sync, slope, span, feet1, feet2, shape, boxCount };
     juce::ComboBox boards[2], mode, octave, chooser, boxes[boxCount]; std::unique_ptr<CA> keysLink; int synth = -1;
-    synthorium::Keys keys;
+    synthorium::Keys keys; synthorium::Shifter shifter { fonts };
     juce::TextButton player { "Play" }, recorder { "Record" }, midiPage { "MIDI" }; synthorium::SongView paper { processor, fonts }; bool paperTall = false;
     std::vector<std::unique_ptr<SA>> attachments; std::vector<std::unique_ptr<CA>> boxAttachments;
     int shown[3] { -1, -1, -1 };

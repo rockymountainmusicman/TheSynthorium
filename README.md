@@ -70,6 +70,8 @@ top of the window, only the chosen one uses the processor, and each is found aga
 - **Record** counts one bar and then writes down what you play, pedals, bends and pressure too, at the song's own tempo. Record again to add to it.
 - **MIDI** opens the page with the notes. Open a MIDI file there, or drop one anywhere on the window. Move, stretch, add and remove notes, change how hard
   they are struck, and put them on the grid with **Tidy**. Undo takes back every step.
+- **Transpose**, beside the keys, moves what you play up or down by semitones, an octave each way. **Record** writes the notes you hear. Songs and MIDI files
+  play as written, and presets leave it where it is.
 - **Play** plays the song on whichever synth is chosen, while you turn its knobs.
 - **Save MIDI** writes a file. **Drag to DAW** carries the song straight onto a track.
 - A small rhythm box with **Swing** keeps you company. It is for playing along and is not written into the MIDI file.

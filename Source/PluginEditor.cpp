@@ -275,6 +275,25 @@ void Vista::paint (juce::Graphics& g)
 }
 
 // ---------------------------------------------------------------- the keys
+Shifter::Shifter (const Fonts& f) : fonts (f)
+{
+    setSliderStyle (RotaryVerticalDrag); setTextBoxStyle (NoTextBox, true, 0, 0); setTitle ("Transpose"); setWantsKeyboardFocus (false); setMouseClickGrabsKeyboardFocus (false);
+    setTooltip ("Moves what you play up or down, a semitone at a time. Songs on the MIDI page play as written. Double-click the number to go back to 0");
+}
+void Shifter::mouseDown (const juce::MouseEvent& e) { pressed = side (e.position); if (pressed != 0) turnTo (juce::jlimit (getMinimum(), getMaximum(), getValue() + pressed)); repaint(); }
+void Shifter::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat(); const int v = juce::roundToInt (getValue()); g.setColour (ink); g.fillRect (r); g.setColour (brass); g.drawRect (r, 1.4f);
+    g.setColour (plaster); g.setFont (Fonts::of (fonts.label, 14.5f)); g.drawText ("Transpose", r.withTrimmedTop (9).withHeight (16), juce::Justification::centred, false);
+    const RF dial (9, 32, r.getWidth() - 18, 43); g.setGradientFill ({ plaster, 0, dial.getY(), v == 0 ? stone : lamp, 0, dial.getBottom(), false }); g.fillRect (dial); g.setColour (brassDark); g.drawRect (dial, 1.4f);
+    g.setColour (ink); g.setFont (Fonts::of (fonts.title, 31)); g.drawText ((v > 0 ? "+" : "") + juce::String (v), dial.translated (0, 1), juce::Justification::centred, false);
+    for (int w : { -1, 1 })
+    {
+        const auto b = button (w); const bool can = w < 0 ? v > juce::roundToInt (getMinimum()) : v < juce::roundToInt (getMaximum()); g.setColour (pressed == w ? brass : over == w && can ? lamp : plaster.withMultipliedAlpha (can ? 1.0f : 0.45f)); g.fillRect (b);
+        g.setColour (ink); const auto c = b.getCentre(); g.fillRect (RF (15, 3).withCentre (c)); if (w > 0) g.fillRect (RF (3, 15).withCentre (c));
+    }
+}
+
 Keys::Keys (juce::MidiKeyboardState& s, const Fonts& f) : juce::MidiKeyboardComponent (s, horizontalKeyboard), fonts (f)
 {
     setAvailableRange (28, 88); setScrollButtonsVisible (false); setLowestVisibleKey (28); setBlackNoteLengthProportion (0.62f); setKeyPressBaseOctave (4); setVelocity (0.75f, true); setTitle ("Keyboard");
@@ -302,7 +321,7 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     back.owner = this; back.setInterceptsMouseClicks (false, false); back.setBufferedToImage (true); content.addAndMakeVisible (back);
     juce::StringArray factory; std::map<int, juce::String> headings; for (int i = 0; i < processor.getNumPresets(); ++i) { if (i == 0 || processor.getPresetSynth (i) != processor.getPresetSynth (i - 1)) headings[i] = SynthoriumProcessor::getSynthName (processor.getPresetSynth (i)); factory.add (processor.getPresetName (i)); }
     presets = std::make_unique<ufx::PresetBar> (processor, "The Synthorium", factory, [this] (int i) { processor.applyPreset (i); }, headings); content.addAndMakeVisible (*presets);
-    content.addAndMakeVisible (dome); content.addAndMakeVisible (vista); content.addAndMakeVisible (keys); keys.setTooltip ("Play with the mouse: lower on a key is harder. Or use a MIDI keyboard");
+    content.addAndMakeVisible (dome); content.addAndMakeVisible (vista); content.addAndMakeVisible (keys); keys.setTooltip ("Play with the mouse: lower on a key is harder. Or use a MIDI keyboard"); content.addAndMakeVisible (shifter); attachments.push_back (std::make_unique<SA> (processor.apvts, "transpose", shifter));
 
     for (int i = 0; i < synthCount; ++i) chooser.addItem (SynthoriumProcessor::getSynthName (i), i + 1);
     chooser.setTitle ("Synth"); chooser.setTooltip ("Which synth you play. The Constellation '82 is all bells, strings and tines. The Comet '82 plays one note at a time, for basses and leads. The Aurora '84 plays six, for pads, strings and brass. The Meridian '81 plays eight, with two oscillators for each: the big one. The Solstice '77 has two complete synths under every key and feels how you press each one. The Vulcan '80 stacks up to thirty-two oscillators on a key: the heavy one");
@@ -538,7 +557,7 @@ void SynthoriumEditor::place()
     mode.setBounds (32, 526, 118, 26); octave.setBounds (32, 580, 118, 26);
     const float left[6] { 202, 284, 366, 448, 530, 610 }; for (int i = 0; i < 6; ++i) knobs[10 + i]->placeAt (left[i], 542);
     const float right[4] { 730, 828, 926, 1024 }; for (int i = 0; i < 4; ++i) knobs[16 + i]->placeAt (right[i], 542);
-    keys.setBounds (24, 644, 954, 110); keys.setKeyWidth (954.0f / 36.0f);
+    shifter.setBounds (16, 637, 86, 124); keys.setBounds (118, 644, 860, 110); keys.setKeyWidth (860.0f / 36.0f);
     if (synth <= constellation) return;
     if (synth == solstice)
     {

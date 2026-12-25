@@ -76,6 +76,7 @@ private:
     void run() override;                                            // puts recordings together and frees old songs, away from the audio thread
     void event (const juce::MidiMessage&);
     void read();
+    void transpose (juce::MidiBuffer&);                             // moves what you play, and lets every key go where it began
     void turnSong (juce::MidiBuffer&, int samples);
     void letGo (juce::MidiBuffer&);
     void findPlace (juce::MidiBuffer&, double beat);
@@ -103,7 +104,7 @@ private:
     std::atomic<bool> recordWanted { false }, recording { false }, recordDone { false }; std::atomic<double> countIn { 4 }, recordEnd { 0 }, recordFrom { 0 }; std::atomic<int> recordedVersion { -1 };
     std::vector<synthorium::Note> take; std::vector<synthorium::Song::Extra> takeExtras;             // under songLock
     synthorium::RhythmBox box; struct Hit { int when; synthorium::Drum drum; float touch; }; std::array<Hit, 64> hits {}; int numHits = 0;
-    juce::MidiBuffer mine, both;
+    juce::MidiBuffer mine, moved, both; std::atomic<float>* shift = nullptr; std::array<int, 128> soundsAs {};      // soundsAs: the note that every key you hold started, or -1
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthoriumProcessor)
 };

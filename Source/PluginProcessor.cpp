@@ -80,6 +80,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthoriumProcessor::createL
     auto bar = [&] (const juce::String& before, const juce::String& says, const Bar& b) { R r (b.lo, b.hi, b.step); if (b.centre > 0) r.setSkewForCentre (b.centre); layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { before + b.id, 1 }, says + b.name, r, b.def)); };
     for (int h = 1; h < 3; ++h) { const juce::String n (h); layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "d" + n + "_feet", 1 }, "Half " + n + " Range", juce::StringArray { "16'", "8'", "5 1/3'", "4'", "2 2/3'", "2'" }, 1)); for (const auto& b : halfBars()) bar ("d" + n + "_", "Half " + n + " ", b); }
     list ("d_shape", "Slow Wave Shape", { "Sine", "Falling", "Rising", "Square", "Random" }, 0); for (const auto& b : wholeBars()) bar ("d_", "", b);
+    // for all of them. Not in any of the lists above, so no preset touches it
+    layout.add (std::make_unique<juce::AudioParameterInt> (id ("transpose"), "Transpose", -12, 12, 0, juce::AudioParameterIntAttributes().withLabel ("st").withStringFromValueFunction ([] (int v, int) { return (v > 0 ? "+" : "") + juce::String (v); })));
     return layout;
 }
 
@@ -89,7 +91,7 @@ SynthoriumProcessor::SynthoriumProcessor()
     for (auto* s : order) knobs.push_back (apvts.getRawParameterValue (s));
     for (auto* s : analogOrder) dials.push_back (apvts.getRawParameterValue (s));
     for (const auto& s : duoOrder()) bars.push_back (apvts.getRawParameterValue (s));
-    duo.prepare (48000); which = apvts.getRawParameterValue ("synth"); sky.prepare (48000); analog.prepare (48000);
+    duo.prepare (48000); which = apvts.getRawParameterValue ("synth"); shift = apvts.getRawParameterValue ("transpose"); soundsAs.fill (-1); sky.prepare (48000); analog.prepare (48000);
 }
 SynthoriumProcessor::~SynthoriumProcessor() { stopThread (4000); }
 juce::String SynthoriumProcessor::getSynthName (int i) { static const char* const n[] { "Constellation '82", "Comet '82", "Aurora '84", "Meridian '81", "Solstice '77", "Vulcan '80" }; return n[juce::jlimit (0, (int) synthCount - 1, i)]; }
@@ -100,7 +102,7 @@ bool SynthoriumProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void SynthoriumProcessor::prepareToPlay (double rate, int) { if (! isThreadRunning()) startThread (juce::Thread::Priority::normal); box.prepare (rate); both.ensureSize (4096); mine.ensureSize (4096); sky.prepare (rate); analog.prepare (rate); duo.prepare (rate); playing = getSynth(); lastPeak = 0; }
+void SynthoriumProcessor::prepareToPlay (double rate, int) { if (! isThreadRunning()) startThread (juce::Thread::Priority::normal); box.prepare (rate); both.ensureSize (4096); mine.ensureSize (4096); moved.ensureSize (4096); sky.prepare (rate); analog.prepare (rate); duo.prepare (rate); playing = getSynth(); lastPeak = 0; }
 void SynthoriumProcessor::run()
 {
     while (! threadShouldExit())
@@ -157,6 +159,25 @@ void SynthoriumProcessor::event (const juce::MidiMessage& m)
     else if (m.isChannelPressure()) all ([&] (auto& s) { s.setPressure ((float) m.getChannelPressureValue() / 127.0f); });
     else if (m.isAllSoundOff()) silence();
     else if (m.isAllNotesOff()) { all ([] (auto& s) { s.setPedal (false); }); for (int k = 0; k < 128; ++k) letGo (k); }
+}
+
+void SynthoriumProcessor::transpose (juce::MidiBuffer& played)
+{
+    const int by = juce::roundToInt (shift->load()); moved.clear();
+    auto release = [&] (int key, juce::MidiMessage m, int when)
+    {
+        const int note = std::exchange (soundsAs[(size_t) key], -1); if (note < 0 || std::find (soundsAs.begin(), soundsAs.end(), note) != soundsAs.end()) return;     // another key still holds it
+        m.setNoteNumber (note); moved.addEvent (m, when);
+    };
+    for (const auto e : played)
+    {
+        auto m = e.getMessage(); const int key = m.getNoteNumber(), when = e.samplePosition;
+        if (m.isNoteOn()) { release (key, juce::MidiMessage::noteOff (m.getChannel(), key), when); if (juce::isPositiveAndBelow (key + by, 128)) { soundsAs[(size_t) key] = key + by; m.setNoteNumber (key + by); moved.addEvent (m, when); } }
+        else if (m.isNoteOff()) release (key, m, when);
+        else if (m.isAftertouch()) { if (soundsAs[(size_t) key] >= 0) moved.addEvent (juce::MidiMessage::aftertouchChange (m.getChannel(), soundsAs[(size_t) key], m.getAfterTouchValue()), when); }
+        else { if (m.isAllNotesOff() || m.isAllSoundOff()) soundsAs.fill (-1); moved.addEvent (m, when); }
+    }
+    played.swapWith (moved);
 }
 
 // ---------------------------------------------------------------- the song. It presses the same keys you do, so they move on the panel too
@@ -281,7 +302,8 @@ void SynthoriumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const int total = buffer.getNumSamples(), outs = buffer.getNumChannels(); if (outs == 0 || total == 0) return;
     buffer.clear(); if (panic.exchange (false)) silence();
     const int wanted = getSynth(); const bool leaving = wanted != playing && lastPeak > 1e-5f; if (wanted != playing && ! leaving) { silence(); playing = wanted; }        // a synth that is still heard fades out first
-    mine.clear(); mine.addEvents (midi, 0, total, 0); keys.processNextMidiBuffer (mine, 0, total, true);         // what you play, on a keyboard or on the panel
+    mine.clear(); mine.addEvents (midi, 0, total, 0); keys.processNextMidiBuffer (mine, 0, total, true);         // what you play, on a keyboard or on the panel. The panel shows the keys you press
+    transpose (mine);
     both.clear(); numHits = 0; turnSong (both, total); for (const auto m : both) keys.processNextMidiEvent (m.getMessage()); both.addEvents (mine, 0, total, 0);
     if (! leaving) read(); const double startBeat = nowAnalog.beat;
     float spare[256]; auto* left = buffer.getWritePointer (0); auto* right = outs > 1 ? buffer.getWritePointer (1) : nullptr;
@@ -414,6 +436,9 @@ void SynthoriumProcessor::setStateInformation (const void* data, int size)
         beat = juce::jlimit (0, (int) beats().size() - 1, xml->getIntAttribute ("songBeat")); beatLevel = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songBeatLevel", 0.7)); beatSwing = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songSwing")); click = xml->getBoolAttribute ("songClick", true);
         for (auto* a : { "song", "songName", "songBeat", "songBeatLevel", "songSwing", "songClick" }) xml->removeAttribute (a);
     }
+    else                                                            // a preset: Transpose stays as you set it
+    { if (auto* was = xml->getChildByAttribute ("id", "transpose")) xml->removeChildElement (was, true); auto* t = xml->createNewChildElement ("PARAM"); t->setAttribute ("id", "transpose"); t->setAttribute ("value", shift->load()); }
+    if (xml->getChildByAttribute ("id", "transpose") == nullptr) { auto* t = xml->createNewChildElement ("PARAM"); t->setAttribute ("id", "transpose"); t->setAttribute ("value", 0); }       // a session from before there was one
     apvts.replaceState (juce::ValueTree::fromXml (*xml));
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SynthoriumProcessor(); }
