@@ -43,9 +43,29 @@ the same kind of filter, and the wide stereo ensemble in its I, II and I + II po
 The big one: eight notes of two oscillators each, after Roland's Jupiter-8 of 1981. The second oscillator can bend the first (Cross) and start it over
 at every turn (Sync), the filter has an envelope of its own and two slopes, and the arpeggiator climbs over up to four octaves. 16 presets.
 
-All three share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
+## Solstice '77
+
+![Solstice '77](docs/Solstice-77.png)
+
+After Yamaha's CS-80 of 1977: two complete synths under every key, eight notes. Each half has a high pass and a low pass filter one after the other, and a
+pure sine that goes around them. A ring modulator with its own envelope, a scoop at the start of a note, and it feels how hard you press each key by
+itself. 15 presets.
+
+The Comet, the Aurora and the Meridian share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
 others (Drift). The ranges are from Roland's published specifications; the ensemble's speeds are figures others have measured. The synth is chosen at the
 top of the window, only the chosen one uses the processor, and each is found again as it was left.
+
+## MIDI and recording
+
+![The MIDI page](docs/Midi.png)
+
+- **Record** counts one bar and then writes down what you play, pedals, bends and pressure too, at the song's own tempo. Record again to add to it.
+- **MIDI** opens the page with the notes. Open a MIDI file there, or drop one anywhere on the window. Move, stretch, add and remove notes, change how hard
+  they are struck, and put them on the grid with **Tidy**. Undo takes back every step.
+- **Play** plays the song on whichever synth is chosen, while you turn its knobs.
+- **Save MIDI** writes a file. **Drag to DAW** carries the song straight onto a track.
+- A small rhythm box with **Swing** keeps you company. It is for playing along and is not written into the MIDI file.
+- The song is saved with your session, and the standalone app opens with it the next time. Drums in a MIDI file stay in it, but no synth plays them.
 
 ## Building
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <atomic>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -12,7 +13,21 @@ namespace synthorium
 constexpr double pi = 3.14159265358979323846;
 inline double keyHz (double key) { return 440.0 * std::pow (2.0, (key - 69) / 12); }
 inline float gain (float db) { return db <= -89.0f ? 0.0f : std::pow (10.0f, db * 0.05f); }
+struct Glow { std::atomic<float> hz { 0 }, cutoff { 0 }, level { 0 }; };                                                        // for the picture: one note
 struct Finish { float warmth = 0.3f, chorus = 0.2f, room = 0.2f, level = 1; };
+struct Halver                               // from twice the sample rate back to the normal one
+{
+    static constexpr int taps = 48; std::array<float, (size_t) taps> fir {}; std::array<float, 2 * (size_t) taps> old {}; int at = 0;
+    Halver()
+    {
+        double sum = 0; for (int i = 0; i < taps; ++i) { const double x = i - (taps - 1) / 2.0, w = 0.42 - 0.5 * std::cos (2 * pi * (i + 0.5) / taps) + 0.08 * std::cos (4 * pi * (i + 0.5) / taps); fir[(size_t) i] = (float) (w * std::sin (pi * 0.46 * x) / (pi * x)); sum += fir[(size_t) i]; }
+        for (auto& f : fir) f /= (float) sum;
+    }
+    void clear() { old = {}; }
+    void push (float v) { old[(size_t) at] = v; old[(size_t) (at + taps)] = v; at = (at + 1) % taps; }
+    float operator() (float a, float b) { push (a); push (b); float y = 0; const float* q = old.data() + at; for (int i = 0; i < taps; ++i) y += q[i] * fir[(size_t) i]; return y; }
+};
+inline float blep (double t, double dt) { if (t < dt) { const double x = t / dt; return (float) (x + x - x * x - 1); } if (t > 1 - dt) { const double x = (t - 1) / dt; return (float) (x * x + x + x + 1); } return 0; }      // rounds a jump of 2 at 0
 struct Dice { uint32_t s = 0x2545f491; float operator()() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float) (s >> 8) * (1.0f / 16777216.0f); } float both() { return 2 * (*this)() - 1; } };
 
 // ---------------------------------------------------------------- the way out: warmth, chorus, room

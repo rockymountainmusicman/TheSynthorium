@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "UserPresets.h"
+#include "SongView.h"
 
 // The face of The Synthorium: a 1930s planetarium. Every star under the dome is one oscillator that is sounding: low notes on the left, high ones on
 // the right, and brighter when louder. Lines join the stars of one note into its constellation. The dome is only drawn anew while something sounds.
@@ -44,6 +45,18 @@ private:
     const float d; const Fonts& fonts; bool over = false;
 };
 
+// a drawbar, as on a theatre organ: pull it down for more
+class Drawbar final : public juce::Slider
+{
+public:
+    Drawbar (const juce::String& label, const juce::String& help, juce::Colour, const Fonts&);
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent& e) override { over = true;  repaint(); juce::Slider::mouseEnter (e); }
+    void mouseExit (const juce::MouseEvent& e) override  { over = false; repaint(); juce::Slider::mouseExit (e); }
+private:
+    const juce::String label; const juce::Colour colour; const Fonts& fonts; bool over = false;
+};
+
 class Dome final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -60,12 +73,12 @@ private:
 class Vista final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Vista (const Analog& a) : analog (a) {}
+    Vista (const Analog& a, const Duo& d) : analog (a), duo (d) {}
     void paint (juce::Graphics&) override;
     void show (int synth);
     void move();
 private:
-    struct Lit { float hz, cutoff, level; }; const Analog& analog; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false, city = false;
+    struct Lit { float hz, cutoff, level; }; const Analog& analog; const Duo& duo; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false, city = false, shore = false;
     void paintStill (juce::Graphics&);
 };
 
@@ -80,7 +93,7 @@ private:
 };
 }
 
-class SynthoriumEditor final : public juce::AudioProcessorEditor, private juce::Timer
+class SynthoriumEditor final : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     explicit SynthoriumEditor (SynthoriumProcessor&);
@@ -88,6 +101,11 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void step();                                                    // looks at the engine and moves the picture on (the timer does this, and the tests)
+    void showSong (bool shown, bool tall = false);                  // the paper with the notes, in front of the synth
+    synthorium::SongView& getSongView() { return paper; }
+    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && synthorium::SongView::isMidi (f[0]) && ! juce::File (f[0]).isAChildOf (synthorium::SongView::carried()); }
+    void filesDropped (const juce::StringArray& f, int, int) override { if (isInterestedInFileDrag (f)) { showSong (true, paperTall); paper.openFile (juce::File (f[0])); } }
+    bool keyPressed (const juce::KeyPress&) override;
     static constexpr int baseW = 1100, baseH = 768;
 
 private:
@@ -98,6 +116,7 @@ private:
     void paintBack (juce::Graphics&);
     void paintAnalog (juce::Graphics&);
     void paintStars (juce::Graphics&);
+    void paintBars (juce::Graphics&);
     void showSynth (int);
     juce::Rectangle<float> panelAt (int) const; int panelCount() const { return synth == meridian ? 8 : 6; }
     void place();
@@ -112,9 +131,11 @@ private:
     synthorium::Dome dome; synthorium::Vista vista;
     juce::OwnedArray<synthorium::Knob> knobs;
     juce::OwnedArray<synthorium::Knob> dials;                       // the analog synths' knobs; the last four of knobs serve all of them
-    enum Box { range, subShape, widthFrom, waveShape, bass, loudness, keysHow, arp, arpSpeed, ensemble, range2, wave2, sync, slope, span, boxCount };
+    juce::OwnedArray<synthorium::Drawbar> bars;                     // the Solstice: two halves, then the whole, then the way out
+    enum Box { range, subShape, widthFrom, waveShape, bass, loudness, keysHow, arp, arpSpeed, ensemble, range2, wave2, sync, slope, span, feet1, feet2, shape, boxCount };
     juce::ComboBox boards[2], mode, octave, chooser, boxes[boxCount]; std::unique_ptr<CA> keysLink; int synth = -1;
     synthorium::Keys keys;
+    juce::TextButton player { "Play" }, recorder { "Record" }, midiPage { "MIDI" }; synthorium::SongView paper { processor, fonts }; bool paperTall = false;
     std::vector<std::unique_ptr<SA>> attachments; std::vector<std::unique_ptr<CA>> boxAttachments;
     int shown[3] { -1, -1, -1 };
     juce::TooltipWindow tips { this, 600 };

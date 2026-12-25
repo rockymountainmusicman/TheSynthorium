@@ -23,7 +23,6 @@ struct AnalogSettings : Finish
     float lfoRate = 5, lfoDelay = 0, vibrato = 0, glide = 0, life = 0.4f;                                                       // vibrato in cents
     double bpm = 120, beat = 0; bool playing = false;
 };
-struct Glow { std::atomic<float> hz { 0 }, cutoff { 0 }, level { 0 }; };                                                        // for the picture: one note
 
 class Analog
 {
@@ -34,11 +33,10 @@ public:
     void prepare (double rate)
     {
         fs = rate; out.prepare (rate); for (auto& l : line) l.assign (4096 << (rate > 50000 ? 1 : 0) << (rate > 100000 ? 1 : 0), 0.0f);
-        double sum = 0; for (int i = 0; i < taps; ++i) { const double x = i - (taps - 1) / 2.0, w = 0.42 - 0.5 * std::cos (2 * pi * (i + 0.5) / taps) + 0.08 * std::cos (4 * pi * (i + 0.5) / taps); fir[(size_t) i] = (float) (w * (std::abs (x) < 1e-9 ? 0.46 : std::sin (pi * 0.46 * x) / (pi * x))); sum += fir[(size_t) i]; } for (auto& f : fir) f /= (float) sum;
         Dice maker { 0x1931u }; for (auto& c : card) { c.offPitch = maker.both(); c.offCut = maker.both(); c.offTime = maker.both(); c.offWidth = maker.both(); c.offGain = maker.both(); }       // the same cards every time
         panic();
     }
-    void panic() { for (auto& c : card) { c.on = c.down = c.waiting = false; c.env = c.env2 = c.amp = 0; c.s = {}; } for (auto& g : glow) g.level = 0; held.clear(); pedal = false; old = {}; for (auto& l : line) std::fill (l.begin(), l.end(), 0.0f); wetLow = {}; hp = {}; out.clear(); arpKey = -1; lastKey = -1; }
+    void panic() { for (auto& c : card) { c.on = c.down = c.waiting = false; c.env = c.env2 = c.amp = 0; c.s = {}; } for (auto& g : glow) g.level = 0; held.clear(); pedal = false; down.clear(); for (auto& l : line) std::fill (l.begin(), l.end(), 0.0f); wetLow = {}; hp = {}; out.clear(); arpKey = -1; lastKey = -1; }
     void setPedal (bool d) { pedal = d; if (! d) { for (auto& c : card) if (c.waiting) { c.waiting = false; c.down = false; } if (! letGo.empty()) { for (int k : letGo) drop (k); letGo.clear(); } } }
     void setBend (float semis) { bend = semis; }
     void setWheel (float w) { wheel = w; }
@@ -112,7 +110,6 @@ private:
         }
         else if (at / s.arpStep - (double) now > 0.55 && arpKey >= 0) { for (auto& c : card) if (c.on && c.key == arpKey) c.down = false; }
     }
-    static float blep (double t, double dt) { if (t < dt) { const double x = t / dt; return (float) (x + x - x * x - 1); } if (t > 1 - dt) { const double x = (t - 1) / dt; return (float) (x * x + x + x + 1); } return 0; }
     static float clip (float x) { x = std::clamp (x, -3.0f, 3.0f); const float q = x * x; return x * (27 + q) / (27 + 9 * q); }
     static float subAt (int shape, uint32_t cycle) { return shape == 0 ? (cycle & 1 ? -1.0f : 1.0f) : shape == 1 ? (cycle & 2 ? -1.0f : 1.0f) : ((cycle & 3) == 0 ? 1.0f : -1.0f); }
 
@@ -189,11 +186,6 @@ private:
         if (! down && c.amp < 2e-5f && c.env2 < 1e-3f) { c.on = false; c.amp = 0; c.env = c.env2 = 0; c.s = {}; shown.level.store (0, std::memory_order_relaxed); } else shown.level.store (c.amp, std::memory_order_relaxed);
     }
 
-    float down (float a, float b)               // back to the normal rate
-    {
-        old[(size_t) oldAt] = a; old[(size_t) (oldAt + taps)] = a; oldAt = (oldAt + 1) % taps; old[(size_t) oldAt] = b; old[(size_t) (oldAt + taps)] = b; oldAt = (oldAt + 1) % taps;
-        float y = 0; const float* q = old.data() + oldAt; for (int i = 0; i < taps; ++i) y += q[i] * fir[(size_t) i]; return y;
-    }
     float bassCut (float x, int how)            // 47 k into 15 n and 4.7 n, as on the 1984 board; the first position lifts the bass instead
     {
         const float f = how == 2 ? 225.75f : how == 3 ? 720.5f : 110.0f; if (how == 1) { hp[0] += (float) (2 * pi * 110 / fs) * (x - hp[0]); return x; }
@@ -214,7 +206,7 @@ private:
         }
     }
 
-    static constexpr int taps = 48; std::array<float, (size_t) taps> fir {}; std::array<float, 2 * (size_t) taps> old {}; int oldAt = 0;
+    Halver down;
     double fs = 48000; std::array<Card, (size_t) cards> card; std::vector<Held> held = [] { std::vector<Held> v; v.reserve (128); return v; }(); std::vector<int> letGo = [] { std::vector<int> v; v.reserve (256); return v; }();
     uint64_t count = 0; int next = 0, lastKey = -1, arpKey = -1, arpCount = 0, at = 0; int64_t arpAt = -1; double arpClock = 0; bool pedal = false;
     float bend = 0, wheel = 0, pressure = 0, bendNow = 0, wheelNow = 0, pressNow = 0, lfo = 0, lfoNow = 0, random = 0, sinceFirst = 0, sweep = 0, mixNow = 0, swingNow = 1.85f; std::vector<float> line[1]; std::array<std::array<float, 2>, 2> wetLow {}; std::array<float, 1> hp {}; Dice dice; Output out;

@@ -75,6 +75,20 @@ void Knob::paint (juce::Graphics& g)
     g.setColour (over ? lamp : plaster.withAlpha (0.78f)); g.setFont (Fonts::of (fonts.label, 14.0f)); g.drawText (getTextFromValue (getValue()), words.removeFromTop (15), juce::Justification::centred, false);
 }
 
+Drawbar::Drawbar (const juce::String& l, const juce::String& help, juce::Colour c, const Fonts& f) : label (l), colour (c), fonts (f)
+{
+    setSliderStyle (LinearBarVertical); setSliderStyle (LinearVertical); setTextBoxStyle (NoTextBox, false, 0, 0); setSliderSnapsToMousePosition (false); setMouseDragSensitivity (130); setTooltip (help); setWantsKeyboardFocus (true);
+}
+void Drawbar::paint (juce::Graphics& g)
+{
+    const float w = (float) getWidth(), cx = w * 0.5f, top = 3, travel = (float) getHeight() - 32 - 22, at = top + travel * (1 - (float) valueToProportionOfLength (getValue())); const bool lit = over || hasKeyboardFocus (false);
+    g.setColour (ink); g.fillRect (cx - 3.5f, top, 7.0f, travel + 20); g.setColour (stone); for (int i = 0; i <= 4; ++i) { const float y = top + 10 + travel * (float) i / 4; g.fillRect (cx - 14, y, 8.0f, 1.0f); g.fillRect (cx + 6, y, 8.0f, 1.0f); }
+    if (const auto r = getRange(); r.getStart() < 0) { const float y = top + 10 + travel * 0.5f; g.setColour (brick); g.fillRect (cx - 14, y - 0.5f, 28.0f, 2.0f); }
+    const RF cap (cx - 12, at, 24, 20); g.setColour (ink.withAlpha (0.35f)); g.fillRoundedRectangle (cap.translated (1.5f, 3), 4); g.setGradientFill ({ colour.brighter (lit ? 0.5f : 0.25f), 0, cap.getY(), colour.darker (0.25f), 0, cap.getBottom(), false }); g.fillRoundedRectangle (cap, 4); g.setColour (ink); g.drawRoundedRectangle (cap, 4, 1.4f); g.setColour (plaster); g.fillRect (cap.getX() + 4, cap.getCentreY() - 1, 16.0f, 2.0f);
+    auto words = getLocalBounds().toFloat().removeFromBottom (29); g.setColour (ink); g.setFont (Fonts::of (fonts.label, w < 42 ? 11.8f : 13.5f)); g.drawFittedText (label, words.removeFromTop (15).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+    g.setColour (lit ? brick : ink.withAlpha (0.72f)); g.setFont (Fonts::of (fonts.label, 11.5f)); g.drawText (getTextFromValue (getValue()), words.removeFromTop (13), juce::Justification::centred, false);
+}
+
 // ---------------------------------------------------------------- the dome
 Dome::Dome (const Sky& s) : sky (s) { lit.resize (sky.stars.size()); setTooltip ("Every star is one oscillator that is sounding: low on the left, high on the right, higher up when louder. The lines join one note's stars"); }
 juce::Point<float> Dome::place (float hz, float level) const
@@ -127,11 +141,11 @@ void Dome::paint (juce::Graphics& g)
 namespace { const juce::Colour rust (0xffc4452f), wine (0xff5a1a1c), steel (0xffd9dcd8), steelDark (0xff5d6468), iceLight (0xffbfe6dc), iceDark (0xff2f6a70), polarNight (0xff0a1c2e), glow (0xff7df0b4), violet (0xffb08cf0); }
 void Vista::show (int synth)
 {
-    polar = synth == aurora; city = synth == meridian; still = {}; setTooltip (polar ? "Every curtain of light is one note: low on the left, high on the right, taller when the filter opens" : city ? "Every searchlight is one note: low on the left, high on the right, longer when the filter opens" : "The comet is the note that sounds: low on the left, high on the right, with a longer tail when the filter opens"); repaint();
+    polar = synth == aurora; city = synth == meridian; shore = synth == solstice; still = {}; setTooltip (polar ? "Every curtain of light is one note: low on the left, high on the right, taller when the filter opens" : shore ? "Every ray of the sun is one note: low on the left, high on the right, longer when the filter opens" : city ? "Every searchlight is one note: low on the left, high on the right, longer when the filter opens" : "The comet is the note that sounds: low on the left, high on the right, with a longer tail when the filter opens"); repaint();
 }
 void Vista::move()
 {
-    bool any = false; for (size_t i = 0; i < lit.size(); ++i) { const auto& s = analog.glow[i]; const float v = s.level.load (std::memory_order_relaxed), was = lit[i].level; lit[i] = { s.hz.load (std::memory_order_relaxed), s.cutoff.load (std::memory_order_relaxed), v > was ? v : was * 0.7f }; if (lit[i].level < 0.002f) lit[i].level = 0; any |= lit[i].level > 0; }
+    bool any = false; for (size_t i = 0; i < lit.size(); ++i) { const auto& s = shore ? duo.glow[i] : analog.glow[i]; const float v = s.level.load (std::memory_order_relaxed), was = lit[i].level; lit[i] = { s.hz.load (std::memory_order_relaxed), s.cutoff.load (std::memory_order_relaxed), v > was ? v : was * 0.7f }; if (lit[i].level < 0.002f) lit[i].level = 0; any |= lit[i].level > 0; }
     if (any || ! dark) repaint();
     dark = ! any;
 }
@@ -140,6 +154,20 @@ void Vista::paintStill (juce::Graphics& g)
     const float w = (float) getWidth(), h = (float) getHeight(); const RF all (0, 0, w, h); juce::Random q (polar ? 1884 : 1910);
     g.setGradientFill (polar ? juce::ColourGradient (polarNight, 0, 0, juce::Colour (0xff1f5a68), 0, h, false) : juce::ColourGradient (juce::Colour (0xff151428), 0, 0, juce::Colour (0xffb5533a), 0, h * 1.05f, false)); if (! polar) { juce::ColourGradient c (juce::Colour (0xff151428), 0, 0, juce::Colour (0xffe08a4c), 0, h, false); c.addColour (0.55, juce::Colour (0xff4b2140)); g.setGradientFill (c); } g.fillRect (all);
     for (int i = 0; i < 150; ++i) { const float r = 0.5f + 0.9f * q.nextFloat() * q.nextFloat(), y = q.nextFloat() * h * 0.62f; g.setColour (plaster.withAlpha (0.15f + 0.45f * q.nextFloat())); g.fillEllipse (q.nextFloat() * w, y, 2 * r, 2 * r); }
+    if (shore)
+    {   // the sun comes up behind the islands
+        juce::ColourGradient c (juce::Colour (0xff274b66), 0, 0, juce::Colour (0xffffd48a), 0, h * 0.72f, false); c.addColour (0.45, juce::Colour (0xffd98a72)); g.setGradientFill (c); g.fillRect (all); const float sea = h - 26, cx = w * 0.5f; juce::Random d (1935);
+        g.setColour (juce::Colour (0xfffff0c4).withAlpha (0.10f)); for (int i = -8; i <= 8; ++i) { juce::Path ray; const float a = (float) i * 0.18f; ray.addTriangle ({ cx, sea }, turned ({ cx, sea }, a - 0.035f, 700), turned ({ cx, sea }, a + 0.035f, 700)); g.fillPath (ray); }
+        g.setColour (plaster.withAlpha (0.55f)); for (int i = 0; i < 6; ++i) { const float x = d.nextFloat() * w, y = 12 + d.nextFloat() * 24, l = 60 + d.nextFloat() * 110; g.fillRoundedRectangle (x, y, l, 3.0f, 1.5f); g.fillRoundedRectangle (x + l * 0.2f, y + 6, l * 0.9f, 2.4f, 1.2f); }
+        g.setGradientFill ({ juce::Colour (0xfffff3cf), cx, sea - 34, juce::Colour (0xffe8743b), cx, sea, false }); g.fillEllipse (cx - 34, sea - 34, 68, 68);
+        auto island = [&] (float x, float wide, float tall, juce::Colour k) { juce::Path p; p.startNewSubPath (x, sea); p.cubicTo (x + wide * 0.25f, sea - tall * 0.3f, x + wide * 0.35f, sea - tall, x + wide * 0.5f, sea - tall); p.cubicTo (x + wide * 0.68f, sea - tall, x + wide * 0.72f, sea - tall * 0.35f, x + wide, sea); p.closeSubPath(); g.setColour (k); g.fillPath (p); };
+        island (90, 230, 30, juce::Colour (0xff8a5a62)); island (-60, 240, 44, juce::Colour (0xff3d4a5c)); island (w - 330, 210, 26, juce::Colour (0xff8a5a62)); island (w - 210, 280, 46, juce::Colour (0xff3d4a5c));
+        juce::ColourGradient s (juce::Colour (0xffd9966a), 0, sea, juce::Colour (0xff1d4a5e), 0, h, false); g.setGradientFill (s); g.fillRect (0.0f, sea, w, h - sea); g.setColour (juce::Colour (0xffffe2a8).withAlpha (0.75f)); for (int i = 0; i < 34; ++i) { const float y = sea + 2 + d.nextFloat() * 20, l = 8 + d.nextFloat() * 30, off = (d.nextFloat() - 0.5f) * (60 + (y - sea) * 9); g.fillRect (cx + off - l / 2, y, l, 1.4f); }
+        // a sailing yacht, and a flying boat on its way in
+        const float bx = w * 0.27f, by = sea + 13; g.setColour (ink); { juce::Path b; b.startNewSubPath (bx - 24, by - 5); b.lineTo (bx + 26, by - 5); b.lineTo (bx + 17, by + 2); b.lineTo (bx - 18, by + 2); b.closeSubPath(); g.fillPath (b); g.fillRect (bx - 0.8f, by - 47, 1.8f, 43.0f); } g.setColour (plaster); { juce::Path a; a.addTriangle (bx - 3, by - 44, bx - 3, by - 9, bx - 21, by - 9); a.addTriangle (bx + 3, by - 42, bx + 3, by - 9, bx + 23, by - 9); g.fillPath (a); }
+        const float fx = w * 0.77f, fy = 26; g.setColour (ink); { juce::Path f; f.startNewSubPath (fx - 40, fy - 4); f.lineTo (fx - 46, fy - 15); f.lineTo (fx - 38, fy - 15); f.lineTo (fx - 28, fy - 5); f.lineTo (fx + 24, fy - 6); f.quadraticTo (fx + 36, fy - 4, fx + 38, fy + 1); f.quadraticTo (fx + 20, fy + 9, fx - 4, fy + 6); f.closeSubPath(); g.fillPath (f); g.fillRoundedRectangle (fx - 14, fy - 12, 40, 4, 2); g.fillRect (fx + 2, fy - 9, 2.0f, 5.0f); g.fillEllipse (fx + 22, fy - 15, 5, 10); } g.setColour (lamp); for (int i = 0; i < 5; ++i) g.fillRect (fx - 16 + (float) i * 8, fy - 2, 3.5f, 2.6f);
+        g.setColour (ink); g.drawRect (all, 3); g.setColour (plaster); g.drawRect (all.reduced (4), 1.6f); return;
+    }
     if (city)
     {   // a harbour city by night, from the bridge to the tower
         juce::ColourGradient c (juce::Colour (0xff0b0b12), 0, 0, juce::Colour (0xffa8712c), 0, h, false); c.addColour (0.6, juce::Colour (0xff3a2818)); g.setGradientFill (c); g.fillRect (all); juce::Random d (1931);
@@ -201,7 +229,12 @@ void Vista::paint (juce::Graphics& g)
     {
         if (n.level <= 0) continue;
         const float x = 330 + (w - 420) * juce::jlimit (0.0f, 1.0f, std::log2 (std::max (30.0f, n.hz) / 32.0f) / 6.2f), open = juce::jlimit (0.05f, 1.0f, std::log2 (std::max (40.0f, n.cutoff) / 40.0f) / 8.5f), bright = std::pow (juce::jlimit (0.0f, 1.0f, n.level), 0.45f);
-        if (city)
+        if (shore)
+        {
+            const P sun (w * 0.5f, h - 26); const float a = juce::jlimit (-1.42f, 1.42f, ((x - 330) / (w - 420) - 0.5f) * 2.9f), len = 90 + 430 * open; juce::Path ray; ray.addTriangle (turned (sun, a, 30), turned (sun, a - 0.075f, len), turned (sun, a + 0.075f, len));
+            juce::Graphics::ScopedSaveState sky2 (g); g.reduceClipRegion (5, 5, getWidth() - 10, getHeight() - 31); g.setGradientFill ({ juce::Colour (0xfffff6d8).withAlpha (0.95f * bright), sun.x, sun.y, juce::Colour (0xfffff0b0).withAlpha (0.0f), sun.x + std::sin (a) * len, sun.y - std::cos (a) * len, false }); g.fillPath (ray);
+        }
+        else if (city)
         {   // the lamps stand along the quay and lean outwards
             const float foot = h - 12, lean = (x / w - 0.5f) * 1.5f, len = 45 + 105 * open; const P base (x, foot), end (x + std::sin (lean) * len, foot - std::cos (lean) * len); const float wide = 5 + len * 0.10f; const P side (std::cos (lean) * wide, std::sin (lean) * wide);
             juce::Path beam; beam.startNewSubPath (base.x - 2, base.y); beam.lineTo (end - side); beam.lineTo (end + side); beam.lineTo (base.x + 2, base.y); beam.closeSubPath(); g.setGradientFill ({ lamp.withAlpha (0.78f * bright), base.x, base.y, lamp.withAlpha (0.0f), end.x, end.y, false }); g.fillPath (beam);
@@ -223,7 +256,7 @@ void Vista::paint (juce::Graphics& g)
 // ---------------------------------------------------------------- the keys
 Keys::Keys (juce::MidiKeyboardState& s, const Fonts& f) : juce::MidiKeyboardComponent (s, horizontalKeyboard), fonts (f)
 {
-    setAvailableRange (28, 88); setScrollButtonsVisible (false); setLowestVisibleKey (28); setBlackNoteLengthProportion (0.62f); setKeyPressBaseOctave (4); setTitle ("Keyboard");
+    setAvailableRange (28, 88); setScrollButtonsVisible (false); setLowestVisibleKey (28); setBlackNoteLengthProportion (0.62f); setKeyPressBaseOctave (4); setVelocity (0.75f, true); setTitle ("Keyboard");
     setColour (whiteNoteColourId, plaster); setColour (keySeparatorLineColourId, ink);
 }
 void Keys::drawWhiteNote (int note, juce::Graphics& g, RF r, bool down, bool over, juce::Colour, juce::Colour)
@@ -241,7 +274,7 @@ void Keys::drawBlackNote (int, juce::Graphics& g, RF r, bool down, bool over, ju
 // ---------------------------------------------------------------- the window
 using namespace synthorium;
 
-SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEditor (&p), processor (p), dome (p.getSky()), vista (p.getAnalog()), keys (p.keys, fonts)
+SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEditor (&p), processor (p), dome (p.getSky()), vista (p.getAnalog(), p.getDuo()), keys (p.keys, fonts)
 {
     setLookAndFeel (&look); emblem = juce::Drawable::parseSVGPath (emblemPath);
     addAndMakeVisible (content);
@@ -251,7 +284,7 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     content.addAndMakeVisible (dome); content.addAndMakeVisible (vista); content.addAndMakeVisible (keys); keys.setTooltip ("Play with the mouse: lower on a key is harder. Or use a MIDI keyboard");
 
     for (int i = 0; i < synthCount; ++i) chooser.addItem (SynthoriumProcessor::getSynthName (i), i + 1);
-    chooser.setTitle ("Synth"); chooser.setTooltip ("Which synth you play. The Constellation '82 is all bells, strings and tines. The Comet '82 plays one note at a time, for basses and leads. The Aurora '84 plays six, for pads, strings and brass. The Meridian '81 plays eight, with two oscillators for each: the big one");
+    chooser.setTitle ("Synth"); chooser.setTooltip ("Which synth you play. The Constellation '82 is all bells, strings and tines. The Comet '82 plays one note at a time, for basses and leads. The Aurora '84 plays six, for pads, strings and brass. The Meridian '81 plays eight, with two oscillators for each: the big one. The Solstice '77 has two complete synths under every key and feels how you press each one");
     chooser.onChange = [this] { if (const int i = chooser.getSelectedId() - 1; i >= 0 && i != processor.getSynth()) { processor.chooseSynth (i); presets->forget(); step(); } }; content.addAndMakeVisible (chooser);
 
     auto& st = processor.apvts;
@@ -275,7 +308,9 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     list (boxes[ensemble], "a_ensemble", "Ensemble", "The wide stereo chorus: I is slow, II is quicker, both together shimmer");
     list (boxes[range2], "a_range2", "Second range", "The pitch of the second oscillator. Slow makes it a slow wave that only moves the first one, through Cross");
     list (boxes[wave2], "a_wave2", "Second wave", "The shape of the second oscillator"); list (boxes[sync], "a_sync", "Sync", "The second oscillator starts the first one over at every turn. Then move the first with Sweep for a tearing sound");
-    list (boxes[slope], "a_slope", "Slope", "24 dB is round and dark, 12 dB is open and airy"); list (boxes[span], "a_span", "Arpeggio octaves", "Over how many octaves the arpeggio climbs"); content.addAndMakeVisible (boxes[keysHow]); boxes[keysHow].setTitle ("Keys");
+    list (boxes[slope], "a_slope", "Slope", "24 dB is round and dark, 12 dB is open and airy"); list (boxes[span], "a_span", "Arpeggio octaves", "Over how many octaves the arpeggio climbs");
+    list (boxes[feet1], "d1_feet", "First half's range", "The pitch of the first half, named after organ pipes: 8' is as played"); list (boxes[feet2], "d2_feet", "Second half's range", "The pitch of the second half, named after organ pipes: 8' is as played");
+    list (boxes[shape], "d_shape", "Slow wave shape", "The shape of the slow wave"); content.addAndMakeVisible (boxes[keysHow]); boxes[keysHow].setTitle ("Keys");
 
     auto percent = [] (double v) { return juce::String (juce::roundToInt (v)) + "%"; }; auto time = [] (double v) { return v >= 1000 ? juce::String (v / 1000, 1) + " s" : juce::String (juce::roundToInt (v)) + " ms"; }; auto times = [] (double v) { return "x " + juce::String (v / 100, 2); };
     auto dB = [] (double v) { return (v > 0.04 ? "+" : "") + juce::String (std::abs (v) < 0.05 ? 0.0 : v, 1) + " dB"; };
@@ -319,13 +354,38 @@ SynthoriumEditor::SynthoriumEditor (SynthoriumProcessor& p) : AudioProcessorEdit
     dial ("a_cross", "Cross", "The second oscillator bends the first: a little growls, a lot rings like metal", percent); dial ("a_pitchenv", "Sweep", "How far the filter's envelope moves the pitch of the first oscillator", [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, std::abs (v - std::round (v)) > 0.01 ? 1 : 0) + " st"; });
     dial ("a_fattack", "Rise", "How slowly the filter opens", time); dial ("a_fdecay", "Fall", "How slowly it closes to Hold", time); dial ("a_fsustain", "Hold", "How far it stays open while the key is down", percent); dial ("a_frelease", "Let Go", "How slowly it closes after you let go", time);
 
+    const juce::Colour caps[] { juce::Colour (0xffd2603f), juce::Colour (0xffcf9a3a), juce::Colour (0xff2f6f78), juce::Colour (0xff27486a), juce::Colour (0xff8a4a5c), juce::Colour (0xff5b6b3c) };
+    auto bar = [&] (const juce::String& id, const juce::String& label, const juce::String& help, int unit, juce::Colour c)
+    {
+        auto* b = bars.add (new Drawbar (label, help, c, fonts)); content.addAndMakeVisible (b); attachments.push_back (std::make_unique<SA> (st, id, *b)); b->setTitle (st.getParameter (id)->getName (60));
+        b->textFromValueFunction = [unit] (double v) { switch (unit) { case 1: return v >= 1000 ? juce::String (v / 1000, 1) + "k" : juce::String (v, v < 10 ? 1 : 0); case 2: return v >= 1000 ? juce::String (v / 1000, 1) + " s" : juce::String (juce::roundToInt (v)) + " ms"; case 3: return juce::String (std::abs (v) < 0.04 ? 0.0 : v, 1); case 4: return juce::String (juce::roundToInt (v)); case 5: return juce::String (std::abs (v) < 0.05 ? 0.0 : v, 1); default: return juce::String (juce::roundToInt (v)); } };
+        b->updateText(); b->setDoubleClickReturnValue (true, st.getParameter (id)->convertFrom0to1 (st.getParameter (id)->getDefaultValue()));
+    };
+    for (const char* h : { "d1_", "d2_" }) for (const auto& b : halfBars()) bar (juce::String (h) + b.id, b.label, b.help, b.unit, caps[b.group]);
+    for (const auto& b : wholeBars()) bar (juce::String ("d_") + b.id, b.label, b.help, b.unit, caps[b.group]);
+    bar ("warmth", "Warmth", "The amplifier it leaves through: from clean to round and rich", 0, caps[0]); bar ("chorus", "Chorus", "Two slow copies, one on each side", 0, caps[0]); bar ("room", "Room", "The hall it plays in", 0, caps[0]); bar ("level", "Level", "How loud it all is", 5, caps[0]);
+
     setResizable (true, true); setResizeLimits (baseW * 6 / 10, baseH * 6 / 10, baseW * 2, baseH * 2); getConstrainer()->setFixedAspectRatio ((double) baseW / baseH);
+    player.setTooltip ("Plays the song on the synth you have chosen. Turn the knobs while it plays"); player.onClick = [this] { processor.playSong (! processor.isSongPlaying()); step(); };
+    recorder.setTooltip ("Counts one bar, then writes down what you play until you press Stop. A MIDI keyboard, the mouse and the letter keys of your computer all work"); recorder.onClick = [this] { if (processor.isRecording()) processor.playSong (false); else { showSong (true, paperTall); paper.startRecording(); } step(); };
+    recorder.setColour (juce::TextButton::buttonColourId, brick); recorder.setColour (juce::TextButton::textColourOffId, plaster);
+    midiPage.setTooltip ("The notes: open a MIDI file, change it, save it, or drag it into your DAW. You can also drop a MIDI file on the window"); midiPage.onClick = [this] { showSong (! paper.isVisible(), paperTall); };
+    for (auto* b : { &player, &recorder, &midiPage }) content.addAndMakeVisible (b);
+    paper.onClose = [this] { showSong (false, paperTall); }; paper.onHeight = [this] { showSong (true, ! paperTall); }; paper.onRecord = [this] { if (keys.isShowing()) keys.grabKeyboardFocus(); }; content.addChildComponent (paper);
     step(); setSize (baseW, baseH); startTimerHz (24);
 }
 SynthoriumEditor::~SynthoriumEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
+void SynthoriumEditor::showSong (bool shown_, bool tall)
+{
+    paperTall = tall; paper.setTall (tall); paper.setBounds (14, 74, baseW - 28, tall ? 556 : 288); paper.setVisible (shown_); if (shown_) { paper.toFront (false); paper.move(); }
+}
+bool SynthoriumEditor::keyPressed (const juce::KeyPress& k) { if (! paper.isVisible() || ! k.isKeyCode (juce::KeyPress::spaceKey)) return false; player.triggerClick(); return true; }        // the space bar, also while the keyboard has the keys
+
 void SynthoriumEditor::step()
 {
+    const bool on = processor.isSongPlaying(), taking = processor.isRecording(); auto say = [] (juce::TextButton& b, const char* words) { if (b.getButtonText() != words) b.setButtonText (words); };
+    say (player, on && ! taking ? "Stop" : "Play"); player.setEnabled (! taking); say (recorder, taking ? "Stop" : "Record"); if (paper.isVisible()) paper.move();
     if (const int s = processor.getSynth(); s != synth) showSynth (s);
     if (synth != constellation) { vista.move(); return; }
     const int now[3] { (int) get ("first"), (int) get ("second"), (int) get ("mode") };
@@ -341,18 +401,36 @@ void SynthoriumEditor::step()
 
 void SynthoriumEditor::showSynth (int s)
 {
-    synth = s; const bool stars = s == constellation, north = s == aurora, big = s == meridian; chooser.setSelectedId (s + 1, juce::dontSendNotification); shown[0] = -1;
+    synth = s; const bool stars = s == constellation, north = s == aurora, big = s == meridian, duo = s == solstice; chooser.setSelectedId (s + 1, juce::dontSendNotification); shown[0] = -1;
     for (auto* c : std::initializer_list<juce::Component*> { &dome, &boards[0], &boards[1], &mode, &octave }) c->setVisible (stars);
     for (int i = 0; i < 16; ++i) knobs[i]->setVisible (stars);
-    for (int i = 0; i < dials.size(); ++i) dials[i]->setVisible (! stars && (big ? i != 2 : i < 21));
-    for (int i = 0; i < boxCount; ++i) boxes[i].setVisible (! stars && (i == arp || i == arpSpeed ? ! north : i == subShape ? s == comet : i == bass ? s != comet : i == ensemble ? north : i >= range2 ? big : true));
-    knobs[17]->setVisible (! north); vista.setVisible (! stars); vista.show (s);
-    keysLink.reset(); boxes[keysHow].clear (juce::dontSendNotification); boxes[keysHow].addItemList (s != comet ? juce::StringArray { big ? "Eight Notes" : "Six Notes", "All on One" } : juce::StringArray { "Strike Anew", "Tied" }, 1); keysLink = std::make_unique<CA> (processor.apvts, "a_keys", boxes[keysHow]);
+    for (int i = 0; i < dials.size(); ++i) dials[i]->setVisible (! stars && ! duo && (big ? i != 2 : i < 21));
+    for (auto* b : bars) b->setVisible (duo);
+    for (int i = 0; i < boxCount; ++i) boxes[i].setVisible (duo ? i >= feet1 || i == keysHow : ! stars && i < feet1 && (i == arp || i == arpSpeed ? ! north : i == subShape ? s == comet : i == bass ? s != comet : i == ensemble ? north : i >= range2 ? big : true));
+    for (int i = 16; i < 20; ++i) knobs[i]->setVisible (! duo && (i != 17 || ! north));
+    vista.setVisible (! stars); vista.show (s);
+    keysLink.reset(); boxes[keysHow].clear (juce::dontSendNotification); boxes[keysHow].addItemList (s != comet ? juce::StringArray { north ? "Six Notes" : "Eight Notes", "All on One" } : juce::StringArray { "Strike Anew", "Tied" }, 1); keysLink = std::make_unique<CA> (processor.apvts, "a_keys", boxes[keysHow]);
     boxes[keysHow].setTooltip (s != comet ? "Chords, or all the circuits stacked on one note, tuned slightly apart by Drift" : "Strike Anew: every key starts the envelope again. Tied: a key played before the last is let go carries on");
     const Knob::Tone tone = stars ? Knob::Tone { brass, brassDark, night } : north ? Knob::Tone { iceLight, iceDark, juce::Colour (0xff0d2f3a) } : big ? Knob::Tone { brass, brassDark, juce::Colour (0xff15110e) } : Knob::Tone { steel, steelDark, wine };
     for (auto* k : knobs) k->setTone (tone);
     for (auto* k : dials) k->setTone (tone);
+    paper.setTone (stars ? SongView::Tone { juce::Colour (0xff1d3a4f), brass } : north ? SongView::Tone { juce::Colour (0xff174854), iceLight } : big ? SongView::Tone { juce::Colour (0xff4a3212), brass } : duo ? SongView::Tone { juce::Colour (0xff1d4a5e), juce::Colour (0xffd2603f) } : SongView::Tone { juce::Colour (0xff5c1f1c), steel });
     if (getWidth() > 0) { place(); back.repaint(); }
+}
+
+void SynthoriumEditor::paintBars (juce::Graphics& g)
+{
+    g.setGradientFill ({ juce::Colour (0xff1d4a5e), 0, 0, juce::Colour (0xff122b3a), 0, (float) baseH, false }); g.fillAll(); g.setColour (plaster.withAlpha (0.05f)); for (int j = 0; j < 12; ++j) for (int i = 0; i < 40; ++i) { juce::Path w; w.addCentredArc ((float) i * 28 + (float) (j % 2) * 14, 172.0f + (float) j * 42, 14, 11, 0, -twoPi / 4, twoPi / 4, true); g.strokePath (w, juce::PathStrokeType (2)); }      // waves
+    struct Group { int from, count; const char* name; }; const std::vector<Group> half { { 0, 4, "Waves" }, { 4, 3, "Width" }, { 7, 2, "High Pass" }, { 9, 2, "Low Pass" }, { 11, 5, "Filter Envelope" }, { 16, 5, "Loudness" } }, whole { { 0, 4, "Both Halves" }, { 4, 4, "Slow Wave" }, { 8, 4, "Ring Modulator" }, { 12, 2, "Touch" }, { 14, 2, "Pressure" }, { 16, 3, "Playing" }, { 19, 4, "The Way Out" } };
+    for (int i = 0; i < 3; ++i)
+    {
+        const RF r (14, 170 + (float) i * 154, (float) baseW - 28, 148); panel (g, r, i == 1 ? stone.brighter (0.25f) : plaster, juce::Colour (0xffd2603f)); g.setColour (ink); g.setFont (Fonts::of (fonts.title, 20)); g.drawText (i == 0 ? "First Half" : i == 1 ? "Second Half" : "The Whole", RF (32, r.getY() + 10, 120, 22), juce::Justification::centredLeft, false);
+        const float gap = i < 2 ? 44.0f : 40.0f; for (const auto& q : i < 2 ? half : whole)
+        {
+            const float x = 156 + (float) q.from * gap, w = (float) q.count * gap; g.setColour (brick); g.setFont (Fonts::of (fonts.label, 13.5f)); g.drawText (q.name, RF (x - 14, r.getY() + 9, w + 28, 14), juce::Justification::centred, false); if (q.from > 0) { g.setColour (ink.withAlpha (0.22f)); g.fillRect (x - 0.5f, r.getY() + 14, 1.0f, 122.0f); }
+        }
+    }
+    g.setColour (ink); g.setFont (Fonts::of (fonts.label, 13.5f)); auto tag = [&] (const char* s, int b) { g.drawText (s, boxes[b].getBounds().toFloat().translated (0, -14).withHeight (14).withWidth (110), juce::Justification::centredLeft, false); }; tag ("Range", feet1); tag ("Range", feet2); tag ("Keys", keysHow); tag ("Slow Wave", shape);
 }
 
 juce::Rectangle<float> SynthoriumEditor::panelAt (int i) const { const bool big = synth == meridian; return { i % 2 ? 622.0f : 14.0f, (big ? 184.0f : 254.0f) + (float) (i / 2) * (big ? 114.0f : 126.0f), i % 2 ? 464.0f : 600.0f, big ? 108.0f : 120.0f }; }
@@ -406,14 +484,13 @@ void SynthoriumEditor::paintStars (juce::Graphics& g)
 
 void SynthoriumEditor::paintBack (juce::Graphics& g)
 {
-    const bool stars = synth <= constellation; if (! stars) paintAnalog (g);
+    const bool stars = synth <= constellation; if (synth == solstice) paintBars (g); else if (! stars) paintAnalog (g);
     else { g.setGradientFill ({ juce::Colour (0xff101c30), 0, 0, dusk.darker (0.35f), 0, (float) baseH, false }); g.fillAll();
     { g.setColour (brass.withAlpha (0.07f)); for (int i = 0; i < 25; ++i) { const float b = ((float) i / 12 - 1) * 1.5f; juce::Path ray; const P o (baseW * 0.5f, 330); ray.addTriangle (o, turned (o, b - 0.03f, 900), turned (o, b + 0.03f, 900)); g.fillPath (ray); } }      // a sunburst behind the dome
     }
     // the frieze over the door
-    g.setColour (plaster); g.fillRect (0, 0, baseW, 58); g.setColour (ink); g.fillRect (0, 58, baseW, 3); g.setColour (synth == aurora ? iceDark : synth == comet ? rust : synth == meridian ? brassDark : brass); g.fillRect (0, 61, baseW, 5); g.setColour (ink); g.fillRect (0, 66, baseW, 2);
+    g.setColour (plaster); g.fillRect (0, 0, baseW, 58); g.setColour (ink); g.fillRect (0, 58, baseW, 3); g.setColour (synth == aurora ? iceDark : synth == comet ? rust : synth == meridian ? brassDark : synth == solstice ? juce::Colour (0xffd2603f) : brass); g.fillRect (0, 61, baseW, 5); g.setColour (ink); g.fillRect (0, 66, baseW, 2);
     g.setFont (Fonts::of (fonts.title, 41)); g.setColour (brass.withAlpha (0.55f)); g.drawText ("The Synthorium", 24, 9, 400, 46, juce::Justification::centredLeft, false); g.setColour (ink); g.drawText ("The Synthorium", 22, 7, 400, 46, juce::Justification::centredLeft, false);
-    for (int i = 0; i < 3; ++i) { g.setColour (i == 1 ? brick : brass); star (g, { 336.0f + (float) i * 22, 30.0f }, i == 1 ? 11.0f : 7.0f); }
     if (stars) paintStars (g);
 
     const auto k = keys.getBounds().toFloat(); g.setColour (ink); g.fillRect (k.expanded (8, 7)); g.setColour (brass); g.drawRect (k.expanded (8, 7), 1.4f); g.setColour (brick); g.fillRect (k.getX(), k.getY() - 4, k.getWidth(), 4.0f);
@@ -426,8 +503,8 @@ void SynthoriumEditor::resized()
 }
 void SynthoriumEditor::place()
 {
-    chooser.setBounds (398, 15, 156, 29); vista.setBounds (14, 76, baseW - 28, synth == meridian ? 102 : 170);
-    presets->setBounds (566, 15, baseW - 586, 29); dome.setBounds (330, 72, baseW - 660, 272);
+    player.setBounds (252, 15, 52, 29); recorder.setBounds (308, 15, 64, 29); midiPage.setBounds (376, 15, 52, 29); chooser.setBounds (442, 15, 152, 29); vista.setBounds (14, 76, baseW - 28, synth == solstice ? 88 : synth == meridian ? 102 : 170);
+    presets->setBounds (604, 15, baseW - 624, 29); dome.setBounds (330, 72, baseW - 660, 272);
     boards[0].setBounds (34, 122, 260, 29); boards[1].setBounds (baseW - 294, 122, 260, 29);
     const float top[10] { 76, 192, 296, 398, 500, 602, 704, 806, 908, 1012 }; for (int i = 0; i < 10; ++i) knobs[i]->placeAt (top[i], i == 0 ? 401.0f : 402.0f);
     mode.setBounds (32, 526, 118, 26); octave.setBounds (32, 580, 118, 26);
@@ -435,6 +512,11 @@ void SynthoriumEditor::place()
     const float right[4] { 730, 828, 926, 1024 }; for (int i = 0; i < 4; ++i) knobs[16 + i]->placeAt (right[i], 542);
     keys.setBounds (24, 644, 954, 110); keys.setKeyWidth (954.0f / 36.0f);
     if (synth <= constellation) return;
+    if (synth == solstice)
+    {
+        for (int i = 0; i < bars.size(); ++i) { const int row = std::min (2, i / 21), n = i - row * 21; const float gap = row < 2 ? 44.0f : 40.0f; bars[i]->setBounds (RF (156 + (float) n * gap, 194 + (float) row * 154, gap, 118).toNearestInt()); }
+        boxes[feet1].setBounds (32, 230, 108, 23); boxes[feet2].setBounds (32, 384, 108, 23); boxes[keysHow].setBounds (32, 535, 114, 22); boxes[shape].setBounds (32, 575, 114, 22); return;
+    }
     if (synth == meridian)
     {
         auto put = [&] (int i, int x, int row, int line) { boxes[i].setBounds (x, 184 + row * 114 + (line == 0 ? 41 : 77), 122, 21); }; auto turn = [&] (std::initializer_list<int> which, float x, float gap, int row) { int n = 0; for (int i : which) dials[i]->placeAt (x + (float) n++ * gap, 226.0f + (float) row * 114); };
