@@ -51,7 +51,15 @@ After Yamaha's CS-80 of 1977: two complete synths under every key, eight notes. 
 pure sine that goes around them. A ring modulator with its own envelope, a scoop at the start of a note, and it feels how hard you press each key by
 itself. 15 presets.
 
-The Comet, the Aurora and the Meridian share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
+## Vulcan '80
+
+![Vulcan '80](docs/Vulcan-80.png)
+
+The heavy one, after Oberheim's OB-Xa of 1980: two oscillators to a circuit, a filter that is open at 12 dB and round at 24 dB, and circuits that can be
+stacked. One, two or four of them play each key, or all sixteen play one: thirty-two saws at once. **Spread** tunes them apart, **Width** gives each its own
+place from left to right. The open filter keeps its bass however much it resonates. 16 presets.
+
+The Comet, the Aurora, the Meridian and the Vulcan share the engine in `Source/dsp/Analog.h`. It runs at twice the sample rate, and every note has a circuit of its own that is not quite like the
 others (Drift). The ranges are from Roland's published specifications; the ensemble's speeds are figures others have measured. The synth is chosen at the
 top of the window, only the chosen one uses the processor, and each is found again as it was left.
 

@@ -9,7 +9,7 @@ namespace
                                   "attack", "decay", "release", "glide", "vibspeed", "vibdepth", "vibdelay", "warmth", "chorus", "room", "level" };
     const char* const analogOrder[] = { "a_range", "a_saw", "a_pulse", "a_sub", "a_subshape", "a_noise", "a_width", "a_pwm", "a_pwmfrom", "a_cutoff", "a_res", "a_env", "a_lfofilter", "a_follow", "a_touch",
                                         "a_attack", "a_decay", "a_sustain", "a_release", "a_gate", "a_lforate", "a_lfoshape", "a_lfodelay", "a_vibrato", "a_glide", "a_life", "a_keys", "a_bass", "a_ensemble", "a_arp", "a_arprate",
-                                        "a_level2", "a_wave2", "a_range2", "a_fine", "a_cross", "a_sync", "a_pitchenv", "a_slope", "a_fattack", "a_fdecay", "a_fsustain", "a_frelease", "a_span" };
+                                        "a_level2", "a_wave2", "a_range2", "a_fine", "a_cross", "a_sync", "a_pitchenv", "a_slope", "a_fattack", "a_fdecay", "a_fsustain", "a_frelease", "a_span", "a_stack", "a_spread", "a_places" };
     const std::vector<juce::String>& duoOrder()
     {
         static const auto ids = [] { std::vector<juce::String> v; for (const char* h : { "d1_", "d2_" }) { v.push_back (juce::String (h) + "feet"); for (const auto& b : halfBars()) v.push_back (juce::String (h) + b.id); } v.push_back ("d_shape"); for (const auto& b : wholeBars()) v.push_back (juce::String ("d_") + b.id); return v; }();
@@ -54,7 +54,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthoriumProcessor::createL
     knob ("level", "Level", -30, 12, 0.1f, 0);
 
     // the Comet and the Aurora
-    list ("synth", "Synth", { SynthoriumProcessor::getSynthName (0), SynthoriumProcessor::getSynthName (1), SynthoriumProcessor::getSynthName (2), SynthoriumProcessor::getSynthName (3), SynthoriumProcessor::getSynthName (4) }, constellation);
+    list ("synth", "Synth", { SynthoriumProcessor::getSynthName (0), SynthoriumProcessor::getSynthName (1), SynthoriumProcessor::getSynthName (2), SynthoriumProcessor::getSynthName (3), SynthoriumProcessor::getSynthName (4), SynthoriumProcessor::getSynthName (5) }, constellation);
     list ("a_range", "Range", { "16'", "8'", "4'", "2'" }, 1);
     knob ("a_saw", "Saw", 0, 100, 1, 100); knob ("a_pulse", "Pulse", 0, 100, 1, 0); knob ("a_sub", "Sub", 0, 100, 1, 0);
     list ("a_subshape", "Sub Shape", { "1 Octave Down", "2 Octaves Down", "2 Down, Thin" }, 0);
@@ -74,6 +74,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthoriumProcessor::createL
     list ("a_slope", "Slope", { "24 dB", "12 dB" }, 0);
     knob ("a_fattack", "Filter Rise", 1.5f, 4000, 0.1f, 2, 250); knob ("a_fdecay", "Filter Fall", 2, 12000, 0.1f, 500, 700); knob ("a_fsustain", "Filter Hold", 0, 100, 1, 50); knob ("a_frelease", "Filter Let Go", 2, 12000, 0.1f, 300, 700);
     list ("a_span", "Arpeggio Octaves", { "1 Octave", "2 Octaves", "3 Octaves", "4 Octaves" }, 0);
+    // the Vulcan's stacks
+    list ("a_stack", "Stack", { "Eight Notes", "Two on Each", "Four on Each", "All on One" }, 0); knob ("a_spread", "Spread", 0, 60, 0.5f, 10, 15); knob ("a_places", "Width", 0, 100, 1, 45);
     // the Solstice's drawbars
     auto bar = [&] (const juce::String& before, const juce::String& says, const Bar& b) { R r (b.lo, b.hi, b.step); if (b.centre > 0) r.setSkewForCentre (b.centre); layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { before + b.id, 1 }, says + b.name, r, b.def)); };
     for (int h = 1; h < 3; ++h) { const juce::String n (h); layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "d" + n + "_feet", 1 }, "Half " + n + " Range", juce::StringArray { "16'", "8'", "5 1/3'", "4'", "2 2/3'", "2'" }, 1)); for (const auto& b : halfBars()) bar ("d" + n + "_", "Half " + n + " ", b); }
@@ -90,7 +92,7 @@ SynthoriumProcessor::SynthoriumProcessor()
     duo.prepare (48000); which = apvts.getRawParameterValue ("synth"); sky.prepare (48000); analog.prepare (48000);
 }
 SynthoriumProcessor::~SynthoriumProcessor() { stopThread (4000); }
-juce::String SynthoriumProcessor::getSynthName (int i) { static const char* const n[] { "Constellation '82", "Comet '82", "Aurora '84", "Meridian '81", "Solstice '77" }; return n[juce::jlimit (0, (int) synthCount - 1, i)]; }
+juce::String SynthoriumProcessor::getSynthName (int i) { static const char* const n[] { "Constellation '82", "Comet '82", "Aurora '84", "Meridian '81", "Solstice '77", "Vulcan '80" }; return n[juce::jlimit (0, (int) synthCount - 1, i)]; }
 
 bool SynthoriumProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
@@ -127,8 +129,8 @@ void SynthoriumProcessor::read()
     const bool special = dial() > 0.5f; a.mono = playing == comet; a.legato = a.mono && special; a.unison = ! a.mono && special; a.thin = (int) dial(); a.ensemble = (int) dial(); if (a.mono) a.ensemble = 0;
     a.arp = (int) dial(); if (playing == aurora) a.arp = arpOff; const int speed = (int) dial(); static const double steps[] { 1, 0.5, 1.0 / 3, 0.25, 1.0 / 6, 0.125 };
     a.level2 = dial() / 100; a.wave2 = (int) dial(); a.octave2 = (int) dial() - 1; if (a.octave2 == 3) a.octave2 = -3;
-    a.fine = dial(); a.cross = dial() / 100; a.sync = dial() > 0.5f; a.pitchEnvelope = dial(); a.gentle = dial() > 0.5f; a.fAttack = dial() / 1000; a.fDecay = dial() / 1000; a.fSustain = dial() / 100; a.fRelease = dial() / 1000; a.span = 1 + (int) dial();
-    a.two = playing == meridian; a.notes = a.two ? 8 : 6; if (a.two) a.ensemble = 0; else { a.gentle = false; a.span = 1; }
+    a.fine = dial(); a.cross = dial() / 100; a.sync = dial() > 0.5f; a.pitchEnvelope = dial(); a.gentle = dial() > 0.5f; a.fAttack = dial() / 1000; a.fDecay = dial() / 1000; a.fSustain = dial() / 100; a.fRelease = dial() / 1000; a.span = 1 + (int) dial(); const int pile = (int) dial(); a.spread = dial(); a.places = dial() / 100; a.wide = a.open = playing == vulcan; a.stack = 1;
+    a.two = playing == meridian || a.wide; a.notes = a.two ? 8 : 6; if (a.wide) { a.unison = pile == 3; a.notes = pile == 3 ? 16 : pile == 2 ? 4 : 8; a.stack = pile == 1 ? 2 : pile == 2 ? 4 : 1; } if (a.two) a.ensemble = 0; else { a.gentle = false; a.span = 1; }
     a.bpm = performance->tempos[rolling ? songTempo : 0].bpm; a.playing = rolling; if (rolling) a.beat = songBeat;         // our own song's tempo, unless there is a DAW
     if (auto* head = getPlayHead()) if (const auto pos = head->getPosition()) { if (const auto b = pos->getBpm(); b && *b > 1) { a.bpm = *b; if (! rolling) a.playing = false; } if (const auto q = pos->getPpqPosition(); q && pos->getIsPlaying()) { a.playing = true; a.beat = *q; } }
     n = 0; auto pull = [&] { return bars[n++]->load (std::memory_order_relaxed); }; auto& d = nowDuo; static_cast<Finish&> (d) = s; d.unison = special;

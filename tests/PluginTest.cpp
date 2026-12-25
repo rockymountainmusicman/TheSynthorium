@@ -38,7 +38,7 @@ int main (int argc, char** argv)
         SynthoriumProcessor c; c.setPlayConfigDetails (0, 2, 48000, 512); c.prepareToPlay (48000, 512); c.keys.noteOn (1, 60, 1.0f); CHECK (play (c, {}, 9600).getMagnitude (0, 0, 9600) > 0.03f, "the keys on the panel play"); c.keys.noteOff (1, 60, 0); play (c, {}, 192000); CHECK (play (c, {}, 9600).getMagnitude (0, 0, 9600) < 1e-4f, "and let go");
     }
     {   // no glitches: sixteen notes of two voices in the smallest buffers. Every buffer must be ready well before it is due
-        for (const char* heavy : { "Full Orchestra", "Northern Lights", "City Lights", "Copper Dawn" }) for (int size : { 32, 64, 128 })
+        for (const char* heavy : { "Full Orchestra", "Northern Lights", "City Lights", "Copper Dawn", "Smokestack" }) for (int size : { 32, 64, 128 })
         {
             SynthoriumProcessor p; p.applyPreset (preset (p, heavy)); p.setPlayConfigDetails (0, 2, 48000, size); p.prepareToPlay (48000, size); std::vector<double> took; juce::AudioBuffer<float> b (2, size);
             for (int i = 0; i < 48000 * 10 / size; ++i) { juce::MidiBuffer m; if (i % (4800 / size) == 0) { const int k = (i / (4800 / size)) % 16; m.addEvent (M::noteOff (1, 36 + k * 3), 0); m.addEvent (M::noteOn (1, 36 + k * 3, 0.9f), 0); } const auto t = juce::Time::getHighResolutionTicks(); p.processBlock (b, m); took.push_back (juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t) * 48000 / size * 100); }
@@ -54,9 +54,9 @@ int main (int argc, char** argv)
     {   // the panel
         SynthoriumProcessor q; q.setPlayConfigDetails (0, 2, 48000, 512); q.prepareToPlay (48000, 512); std::unique_ptr<SynthoriumEditor> ed (dynamic_cast<SynthoriumEditor*> (q.createEditor()));
         auto shot = [&] (const char* name, float scale) { juce::MessageManager::getInstance()->runDispatchLoopUntil (120); auto f = dir.getChildFile (juce::String (name) + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, scale), o); };
-        shot ("first", 1.5f); q.applyPreset (0); ed->step(); for (int k : { 41, 53, 60, 69 }) q.keys.noteOn (1, k, 0.8f); play (q, {}, 14400); ed->step(); shot ("playing", 1.5f); for (const char* name : { "Streamliner", "Northern Lights", "City Lights", "Copper Dawn" }) { q.keys.allNotesOff (0); q.applyPreset (preset (q, name)); play (q, {}, 9600); ed->step(); for (int k : { 48, 55, 64, 71 }) q.keys.noteOn (1, k, 0.8f); play (q, {}, 40000); ed->step(); shot (name, 1.5f); } ed->setSize (660, 461); shot ("small", 1.0f);
+        shot ("first", 1.5f); q.applyPreset (0); ed->step(); for (int k : { 41, 53, 60, 69 }) q.keys.noteOn (1, k, 0.8f); play (q, {}, 14400); ed->step(); shot ("playing", 1.5f); for (const char* name : { "Streamliner", "Northern Lights", "City Lights", "Copper Dawn", "Blast Furnace" }) { q.keys.allNotesOff (0); q.applyPreset (preset (q, name)); play (q, {}, 9600); ed->step(); for (int k : { 48, 55, 64, 71 }) q.keys.noteOn (1, k, 0.8f); play (q, {}, 40000); ed->step(); shot (name, 1.5f); } ed->setSize (660, 461); shot ("small", 1.0f);
     }
-    for (int part = 0; part < 4; ++part)
+    for (int part = 0; part < 5; ++part)
     {   // the listening clips: each sound plays something it is good at. The Constellation, then the Comet and the Aurora
         const double fs = 48000; juce::AudioBuffer<float> clip (2, (int) (fs * 150)); clip.clear(); double at = 0.2;
         auto scene = [&] (const char* name, double seconds, std::vector<std::array<double, 4>> notes, std::vector<std::pair<const char*, float>> more = {})      // start, length, key, touch
@@ -115,7 +115,7 @@ int main (int argc, char** argv)
             scene ("Grand Concourse", 6.2, { { 0, .7, 52, .85 }, { .72, .7, 59, .85 }, { 1.44, 1.4, 64, .95 }, { 2.88, .35, 62, .8 }, { 3.24, .35, 59, .8 }, { 3.6, 2.4, 57, .95 } });
             scene ("Fog Horn", 5.6, { { 0, 5.0, 36, .8 }, { 0, 5.0, 43, .8 } });
         }
-        else
+        else if (part == 3)
         {
             scene ("Copper Dawn", 13.0, { { 0, 4.0, 41, .55 }, { 0, 4.0, 53, .6 }, { 0.5, 3.4, 60, .6 }, { 0.9, 3.1, 65, .75 }, { 1.5, 2.6, 72, .9 }, { 4.1, 4.0, 39, .6 }, { 4.1, 4.0, 51, .6 }, { 4.6, 3.4, 58, .65 }, { 5.0, 1.4, 70, .85 }, { 6.4, 1.7, 67, .8 }, { 8.2, 4.6, 36, .7 }, { 8.2, 4.6, 48, .7 }, { 8.6, 4.2, 60, .7 }, { 8.9, 3.9, 64, .75 }, { 9.3, 3.5, 67, .85 }, { 9.9, 2.9, 76, 1.0 } });
             scene ("Brass Section", 6.2, { { 0, .55, 53, .9 }, { 0, .55, 60, .9 }, { 0, .55, 65, .9 }, { 0, .55, 69, .95 }, { .7, .3, 55, .85 }, { .7, .3, 62, .85 }, { .7, .3, 67, .85 }, { .7, .3, 71, .9 }, { 1.05, 1.6, 57, .95 }, { 1.05, 1.6, 64, .95 }, { 1.05, 1.6, 69, .95 }, { 1.05, 1.6, 72, 1.0 }, { 2.9, .3, 58, .85 }, { 2.9, .3, 62, .85 }, { 2.9, .3, 65, .85 }, { 2.9, .3, 74, .9 }, { 3.3, 2.7, 48, .95 }, { 3.3, 2.7, 60, .95 }, { 3.3, 2.7, 64, .95 }, { 3.3, 2.7, 67, .95 }, { 3.3, 2.7, 76, 1.0 } });
@@ -127,6 +127,21 @@ int main (int argc, char** argv)
             scene ("Jingle Bounce", 5.0, chords ({ { 47, 59, 63, 66 }, { 45, 57, 61, 64 } }, 2.4, 0.0, 0.8));
             scene ("Bronze Sun", 5.6, { { 0, 2.4, 48, .85 }, { .7, 2.4, 60, .75 }, { 1.4, 2.4, 63, .8 }, { 2.1, 3.2, 55, .85 }, { 2.8, 2.6, 72, .7 } });
             scene ("First Light", 9.0, chords ({ { 36, 48, 55, 60, 64 } }, 8.0, 0.0, 0.8));
+        }
+        else
+        {
+            auto run = [] (std::vector<int> k, double each, double held, double touch) { N n; for (size_t i = 0; i < k.size(); ++i) if (k[i] > 0) n.push_back ({ (double) i * each, each * held, (double) k[i], i % 4 == 0 ? touch + 0.15 : touch }); return n; };
+            scene ("Blast Furnace", 9.0, { { 0, 1.7, 40, .95 }, { 1.8, .4, 40, .85 }, { 2.25, .8, 43, .95 }, { 3.15, 1.3, 45, .95 }, { 4.5, 1.7, 36, 1.0 }, { 6.3, .4, 38, .9 }, { 6.75, 2.2, 40, 1.0 } });
+            scene ("Lookout", 9.9, [] { N n; for (int i = 0; i < 32; ++i) { const int root = i < 16 ? 48 : i < 24 ? 53 : 55; const double t = i * 0.305; n.push_back ({ t, .2, (double) root - 12, i % 2 ? .75 : .95 }); if (i % 8 == 0 || i % 8 == 3 || i % 8 == 6) for (int k : { 0, 4, 7, 12 }) n.push_back ({ t, .26, (double) root + k, .9 }); } return n; }());
+            scene ("Big Top Brass", 7.0, { { 0, .5, 48, .9 }, { 0, .5, 60, .9 }, { 0, .5, 65, .9 }, { 0, .5, 69, .95 }, { .62, .3, 48, .85 }, { .62, .3, 62, .85 }, { .62, .3, 67, .85 }, { .62, .3, 71, .9 }, { 1.0, 1.5, 48, .95 }, { 1.0, 1.5, 60, .95 }, { 1.0, 1.5, 64, .95 }, { 1.0, 1.5, 67, 1.0 }, { 2.8, .5, 48, .9 }, { 2.8, .5, 60, .9 }, { 2.8, .5, 65, .9 }, { 2.8, .5, 69, .95 }, { 3.42, .3, 48, .85 }, { 3.42, .3, 60, .85 }, { 3.42, .3, 64, .85 }, { 3.42, .3, 67, .9 }, { 3.8, 2.8, 43, .95 }, { 3.8, 2.8, 59, .95 }, { 3.8, 2.8, 62, .95 }, { 3.8, 2.8, 67, 1.0 }, { 3.8, 2.8, 74, 1.0 } });
+            scene ("Rolling Mill", 6.4, { { 0, 3.0, 40, .95 }, { 3.1, 3.2, 33, 1.0 } });
+            scene ("Arc Welder", 5.8, { { 0, .5, 52, .9 }, { .55, .25, 55, .85 }, { .85, .9, 59, .95 }, { 1.9, .5, 62, .9 }, { 2.45, .25, 59, .85 }, { 2.75, .5, 57, .9 }, { 3.3, 2.2, 52, 1.0 } });
+            scene ("Night Shift", 8.4, chords ({ { 45, 57, 60, 64, 69 }, { 41, 57, 60, 65, 72 }, { 48, 55, 60, 64, 67 }, { 43, 55, 59, 62, 71 } }, 2.05, 0.0, 0.7));
+            scene ("Girder Bass", 5.0, run ({ 40, 0, 40, 52, 0, 40, 47, 50, 36, 0, 36, 48, 0, 36, 43, 48, 38, 0, 38, 50, 0, 38, 45, 50, 40 }, 0.19, 0.8, 0.8));
+            scene ("Ore Train", 7.0, { { 0, 3.4, 40, .85 }, { 0, 3.4, 47, .85 }, { 0, 3.4, 52, .85 }, { 0, 3.4, 55, .9 }, { 3.5, 3.4, 36, .85 }, { 3.5, 3.4, 48, .85 }, { 3.5, 3.4, 52, .85 }, { 3.5, 3.4, 55, .9 } });
+            scene ("Punch Press", 4.6, [] { N n; for (double t : { 0.0, .57, .95, 1.52, 2.28, 2.85, 3.23, 3.8 }) for (int k : t < 2 ? std::vector<int> { 40, 52, 59, 64 } : t < 3.5 ? std::vector<int> { 43, 50, 59, 62 } : std::vector<int> { 45, 52, 57, 61 }) n.push_back ({ t, .24, (double) k, .95 }); return n; }());
+            scene ("Whistle at Five", 5.8, { { 0, .6, 64, .8 }, { .6, .6, 67, .8 }, { 1.2, 1.2, 71, .9 }, { 2.4, .6, 69, .8 }, { 3.0, .6, 67, .8 }, { 3.6, 2.0, 64, .85 } });
+            scene ("Steel Rain", 8.6, chords ({ { 40, 55, 59, 66 }, { 36, 55, 60, 64 } }, 4.2, 0.12, 0.75));
         }
         clip.setSize (2, juce::jmin (clip.getNumSamples(), (int) ((at + 1.4) * fs)), true);
         auto f = dir.getChildFile (juce::String ("clip") + juce::String (part + 1) + ".wav"); f.deleteFile(); std::unique_ptr<juce::OutputStream> o = f.createOutputStream(); juce::WavAudioFormat wav; if (auto w = wav.createWriterFor (o, juce::AudioFormatWriterOptions().withSampleRate (fs).withNumChannels (2).withBitsPerSample (24))) w->writeFromAudioSampleBuffer (clip, 0, clip.getNumSamples()); else CHECK (false, "the clip is written");

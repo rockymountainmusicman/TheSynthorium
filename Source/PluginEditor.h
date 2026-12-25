@@ -78,7 +78,7 @@ public:
     void show (int synth);
     void move();
 private:
-    struct Lit { float hz, cutoff, level; }; const Analog& analog; const Duo& duo; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false, city = false, shore = false;
+    struct Lit { float hz, cutoff, level; }; const Analog& analog; const Duo& duo; std::array<Lit, (size_t) Analog::cards> lit {}; juce::Image still; float stillScale = 0; bool dark = true, polar = false, city = false, shore = false, mill = false;
     void paintStill (juce::Graphics&);
 };
 
@@ -118,7 +118,7 @@ private:
     void paintStars (juce::Graphics&);
     void paintBars (juce::Graphics&);
     void showSynth (int);
-    juce::Rectangle<float> panelAt (int) const; int panelCount() const { return synth == meridian ? 8 : 6; }
+    bool big() const { return synth == meridian || synth == vulcan; } juce::Rectangle<float> panelAt (int) const; int panelCount() const { return big() ? 8 : 6; }
     void place();
     void paintCard (juce::Graphics&, juce::Rectangle<float>, int slot);
     struct Back final : juce::Component { SynthoriumEditor* owner = nullptr; void paint (juce::Graphics& g) override { owner->paintBack (g); } };
