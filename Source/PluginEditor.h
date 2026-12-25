@@ -122,7 +122,7 @@ public:
     void step();                                                    // looks at the engine and moves the picture on (the timer does this, and the tests)
     void showSong (bool shown, bool tall = false);                  // the paper with the notes, in front of the synth
     synthorium::SongView& getSongView() { return paper; }
-    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && synthorium::SongView::isMidi (f[0]) && ! juce::File (f[0]).isAChildOf (synthorium::SongView::carried()); }
+    bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && synthorium::SongView::opens (f[0]) && ! juce::File (f[0]).isAChildOf (synthorium::SongView::carried()); }
     void filesDropped (const juce::StringArray& f, int, int) override { if (isInterestedInFileDrag (f)) { showSong (true, paperTall); paper.openFile (juce::File (f[0])); } }
     bool keyPressed (const juce::KeyPress&) override;
     static constexpr int baseW = 1100, baseH = 768;

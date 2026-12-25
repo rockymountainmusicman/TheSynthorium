@@ -287,6 +287,7 @@ void SynthoriumProcessor::keepTake()
         const juce::ScopedLock sl (songLock); const double end = recordEnd.load(); some = ! take.empty();
         if (some)
         {
+            s.written = nullptr;
             const int track = s.tracks > 1 ? s.tracks++ : 0, channel = s.notes.empty() || track > 0 ? 1 : s.notes.front().channel;             // a song with several tracks gets one more
             for (auto n : take) { if (n.length <= 0) n.length = juce::jmax (0.03, end - n.at); n.track = track; n.channel = channel; s.notes.push_back (n); }
             for (auto e : takeExtras) { e.track = track; e.message.setChannel (channel); s.extras.push_back (e); }
@@ -422,7 +423,7 @@ void SynthoriumProcessor::getStateInformation (juce::MemoryBlock& dest)
 {   // the song goes with the session. Saved presets leave it out (UserPresets.h)
     auto xml = apvts.copyState().createXml(); if (xml == nullptr) return; const auto now = getSong();
     xml->setAttribute ("song", now.untouched ? juce::String() : now.toText()); xml->setAttribute ("songName", now.name);
-    xml->setAttribute ("songBeat", beat.load()); xml->setAttribute ("songBeatLevel", beatLevel.load()); xml->setAttribute ("songSwing", beatSwing.load()); xml->setAttribute ("songClick", click.load());
+    xml->setAttribute ("songBeat", beat.load()); xml->setAttribute ("songBeatLevel", beatLevel.load()); xml->setAttribute ("songSwing", beatSwing.load()); xml->setAttribute ("songClick", click.load()); xml->setAttribute ("songScore", showScore.load()); if (now.written != nullptr) xml->setAttribute ("songWritten", score::packed (now));
     copyXmlToBinary (*xml, dest);
 }
 void SynthoriumProcessor::setStateInformation (const void* data, int size)
@@ -432,9 +433,9 @@ void SynthoriumProcessor::setStateInformation (const void* data, int size)
     {
         Song s; const auto text = xml->getStringAttribute ("song");
         if (text.isEmpty()) { if (! getSong().untouched) setSong (Song::empty(), true); }
-        else if (Song::fromText (text, xml->getStringAttribute ("songName"), s)) setSong (std::move (s), true);
-        beat = juce::jlimit (0, (int) beats().size() - 1, xml->getIntAttribute ("songBeat")); beatLevel = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songBeatLevel", 0.7)); beatSwing = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songSwing")); click = xml->getBoolAttribute ("songClick", true);
-        for (auto* a : { "song", "songName", "songBeat", "songBeatLevel", "songSwing", "songClick" }) xml->removeAttribute (a);
+        else if (Song::fromText (text, xml->getStringAttribute ("songName"), s)) { score::unpack (xml->getStringAttribute ("songWritten"), s); setSong (std::move (s), true); }
+        beat = juce::jlimit (0, (int) beats().size() - 1, xml->getIntAttribute ("songBeat")); beatLevel = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songBeatLevel", 0.7)); beatSwing = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songSwing")); click = xml->getBoolAttribute ("songClick", true); showScore = xml->getBoolAttribute ("songScore");
+        for (auto* a : { "song", "songName", "songBeat", "songBeatLevel", "songSwing", "songClick", "songScore", "songWritten" }) xml->removeAttribute (a);
     }
     else                                                            // a preset: Transpose stays as you set it
     { if (auto* was = xml->getChildByAttribute ("id", "transpose")) xml->removeChildElement (was, true); auto* t = xml->createNewChildElement ("PARAM"); t->setAttribute ("id", "transpose"); t->setAttribute ("value", shift->load()); }

@@ -3,6 +3,9 @@ The lettering in Source/Fonts.h is subset (ASCII only) from these fonts, each un
 federo: Copyright (c) 2011 by Olexa M. Volochay | Cyreal.org
 josefinsans: Copyright 2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master), with Reserved Font Name "Josefin Sans"
 
+The musical signs in Source/score/Glyphs.h are outlines from Bravura, Copyright (c) 2015, Steinberg Media Technologies GmbH
+(http://www.steinberg.net/), with Reserved Font Name "Bravura", under the same license.
+
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------

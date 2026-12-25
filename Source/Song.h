@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include "score/SongScore.h"
 
 // The song in The Synthorium: a MIDI file that was opened, or what you played yourself. It keeps everything the file held, so a song that
 // goes back to a DAW after an edit has its tracks, names, tempos and drums as before.
@@ -12,9 +13,12 @@ struct Song
 {
     struct Extra { double at; int track; juce::MidiMessage message; };          // everything that is not a note to play
     juce::String name; std::vector<Note> notes; std::vector<Extra> extras; int tracks = 1;
+    std::shared_ptr<const score::Written> written;                             // the score it was opened from, until a note is changed
     bool untouched = false;                                                    // nothing in it yet, so a session need not hold it
 
     double end() const { double e = 0; for (const auto& n : notes) e = juce::jmax (e, n.end()); return e; }
+
+    std::shared_ptr<const score::Sheet> sheet() const { return score::sheetOf (*this); }
 
     static Song fresh (double bpm, int beatsInBar) { Song s; s.name = "New Song"; s.setTempo (bpm); s.setBar (beatsInBar); return s; }
     static Song empty() { auto s = fresh (100, 4); s.untouched = true; return s; }
@@ -31,7 +35,7 @@ struct Song
         if (! first) extras.insert (extras.begin(), { 0.0, 0, juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / bpm)) });
         untouched = false;
     }
-    void setBar (int quarters) { extras.erase (std::remove_if (extras.begin(), extras.end(), [] (const Extra& e) { return e.message.isTimeSignatureMetaEvent(); }), extras.end()); extras.push_back ({ 0.0, 0, juce::MidiMessage::timeSignatureMetaEvent (quarters, 4) }); untouched = false; }
+    void setBar (int quarters) { extras.erase (std::remove_if (extras.begin(), extras.end(), [] (const Extra& e) { return e.message.isTimeSignatureMetaEvent(); }), extras.end()); extras.push_back ({ 0.0, 0, juce::MidiMessage::timeSignatureMetaEvent (quarters, 4) }); untouched = false; written = nullptr; }
     double barLength (double at) const { const auto b = bars (at + 64); size_t i = 0; while (i + 2 < b.size() && b[i + 1] <= at + 0.001) ++i; return i + 1 < b.size() ? b[i + 1] - b[i] : 4.0; }
 
     // an empty answer means it worked
@@ -82,6 +86,8 @@ struct Song
 
     juce::String toText() const { juce::MemoryOutputStream m; return write (m) ? m.getMemoryBlock().toBase64Encoding() : juce::String(); }
     static bool fromText (const juce::String& text, const juce::String& name, Song& out) { juce::MemoryBlock b; if (! b.fromBase64Encoding (text)) return false; juce::MemoryInputStream in (b, false); return read (in, name, out, true).isEmpty(); }
+
+    bool sameNotes (const Song& o) const { return notes.size() == o.notes.size() && std::equal (notes.begin(), notes.end(), o.notes.begin(), [] (const Note& a, const Note& b) { return a.key == b.key && juce::exactlyEqual (a.at, b.at) && juce::exactlyEqual (a.length, b.length); }); }
 
     std::vector<double> bars (double until) const                               // where the bar lines are
     {

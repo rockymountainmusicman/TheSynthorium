@@ -2,6 +2,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
+#include "score/ScoreView.h"
 
 // The song on the paper of the observatory's chart recorder: every note is a line that begins with a star. Records what you play, opens and
 // saves MIDI files, and lets you move, stretch, add and remove notes. The processor keeps the song; this holds a copy to work on.
@@ -32,6 +33,9 @@ public:
     void move();                                                    // follows the playing (called by the window's timer)
     void openFile (const juce::File&);                              // also for a file dropped on the window
     static bool isMidi (const juce::String& path) { return juce::File (path).hasFileExtension ("mid;midi;kar;smf"); }
+    static bool opens (const juce::String& path) { return isMidi (path) || score::MusicXml::isScore (path); }
+    void showScore (bool);                                          // sheet music in place of the paper with the notes
+    score::ScoreView& getScoreForTests() { return music; }
     void setTall (bool);
     struct Tone { juce::Colour frame, line; }; void setTone (Tone t) { tone = t; repaint(); }      // the colours of the synth that is chosen
     void startRecording();
@@ -87,6 +91,7 @@ private:
     Doing doing = Doing::nothing; int held = -1, sounding = -1; juce::Point<float> from; juce::Rectangle<float> mark; float shownAt = -1; bool playing = false; double touchFrom = 0;
     juce::TextButton back { "Undo" }, load { "Open MIDI" }, store { "Save MIDI" }, height { "Taller" }, close { "Close" }, closer { "+" }, farther { "-" }, fresh { "New" }, tidy { "Tidy" }, click { "Click" };
     Tone tone { juce::Colour (0xff1d3a4f), juce::Colour (0xffc99a45) }; Handle handle; juce::ComboBox grid, beat; juce::Slider tempo, loud, swing; std::vector<Note> take; bool wasRecording = false; juce::Slider touch; juce::ScrollBar bar { false };
+    juce::TextButton sheet { "Score" }; score::ScoreView music; bool scoreShown = false; int sheetVersion = -1; juce::String shownTitle; void showMusic();
     std::unique_ptr<juce::FileChooser> chooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SongView)
