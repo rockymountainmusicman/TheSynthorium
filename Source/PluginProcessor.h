@@ -7,6 +7,7 @@
 #include "dsp/RhythmBox.h"
 #include "SolsticeBars.h"
 #include "Song.h"
+#include "HostClock.h"
 #include <map>
 
 // The Synthorium: classic synthesizers without samples. The Constellation '82 is dsp/Sky.h with the voices of
@@ -60,7 +61,7 @@ public:
     bool isRecording() const { return recordWanted.load() || recording.load(); }
     std::vector<synthorium::Note> getTake() const { const juce::ScopedLock sl (songLock); return take; }    // what has been recorded so far
     int getRecordedVersion() const { return recordedVersion.load(); }                                       // the song version that a recording made
-    std::atomic<int> beat { 0 }; std::atomic<float> beatLevel { 0.7f }, beatSwing { 0.0f }; std::atomic<bool> click { true }, showScore { false };   // the rhythm box, and the click while recording
+    std::atomic<int> beat { 0 }; std::atomic<float> beatLevel { 0.7f }, beatSwing { 0.0f }; std::atomic<bool> click { true }, showScore { false }; HostClock clock;   // the rhythm box, and the click while recording
     double startsFrom() const { return songFrom.load(); }
     double songPosition() const { return songAt.load(); }           // in quarter notes
     synthorium::Song getSong() const { const juce::ScopedLock sl (songLock); return song; }
@@ -79,7 +80,7 @@ private:
     void transpose (juce::MidiBuffer&);                             // moves what you play, and lets every key go where it began
     void turnSong (juce::MidiBuffer&, int samples);
     void letGo (juce::MidiBuffer&);
-    void findPlace (juce::MidiBuffer&, double beat);
+    void findPlace (juce::MidiBuffer&, double beat); double barOf (double b) const { const double bar = juce::jmax (1.0, countIn.load()); return juce::jmax (0.0, std::floor (b / bar) * bar); }
     void strike (double from, double to, double at, double perSample);
     void capture (const juce::MidiBuffer&, double beat, double perSample);
     void writeDown();
@@ -97,7 +98,7 @@ private:
     synthorium::Song song { synthorium::Song::empty() }; juce::CriticalSection songLock; std::atomic<int> songVersion { 0 };       // never touched by the audio thread
     juce::SpinLock handLock; std::shared_ptr<const synthorium::Performance> performance { std::make_shared<const synthorium::Performance> (song) }, nextPerformance; bool nextIsNew = false;     // nextPerformance changes hands under handLock, which the audio thread only ever tries
     std::atomic<bool> songWanted { false }, songMoved { false }; std::atomic<double> songFrom { 0 }, songAt { 0 };
-    bool rolling = false; double songBeat = 0; size_t songNext = 0, songTempo = 0; std::array<bool, 128> songHolds {};
+    bool rolling = false, alongside = false; double songBeat = 0; size_t songNext = 0, songTempo = 0; std::array<bool, 128> songHolds {};
 
     // recording: the audio thread writes down what is played, the background thread makes notes of it
     struct Played { double beat; int size; juce::uint8 bytes[3]; }; juce::AbstractFifo playedFifo { 4096 }; std::array<Played, 4096> played {};

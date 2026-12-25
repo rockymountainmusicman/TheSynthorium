@@ -76,7 +76,10 @@ top of the window, only the chosen one uses the processor, and each is found aga
 - **Transpose**, beside the keys, moves what you play up or down by semitones, an octave each way. **Record** writes the notes you hear. Songs and MIDI files
   play as written, and presets leave it where it is.
 - **Play** plays the song on whichever synth is chosen, while you turn its knobs.
-- **Save MIDI** writes a file. **Drag to DAW** carries the song straight onto a track.
+- **Save MIDI** writes a file.
+- **DAW Sync**, on the MIDI page, plays the song with your DAW: at its tempo, in its place, starting and stopping with it, and round its loops. The song begins at
+  the start of the project. With Sync on and the DAW running, Record goes straight in at the DAW's place. Sessions saved before this version open with it off.
+- **Drag to DAW** carries the song onto a track as MIDI. DAW Sync goes off then, so that the track and the song don't play at once.
 - A small rhythm box with **Swing** keeps you company. It is for playing along and is not written into the MIDI file.
 - The song is saved with your session, and the standalone app opens with it the next time. Drums in a MIDI file stay in it, but no synth plays them.
 

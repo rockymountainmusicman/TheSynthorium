@@ -17,6 +17,7 @@ public:
     explicit Handle (const Fonts& f) : fonts (f) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); }
     std::function<void()> onDrag;
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { going = false; }
     void mouseDrag (const juce::MouseEvent& e) override { if (! going && e.getDistanceFromDragStart() > 6) { going = true; if (onDrag) onDrag(); } }
     void mouseUp (const juce::MouseEvent&) override { going = false; }
     void enablementChanged() override { repaint(); }
@@ -89,9 +90,9 @@ private:
     Song song, before; std::vector<bool> chosen; std::vector<Song> undos, redos; std::vector<double> lines; int version = -1;
     double left = 0, wide = 40; float high = 7; int top = 84; bool tall = false;
     Doing doing = Doing::nothing; int held = -1, sounding = -1; juce::Point<float> from; juce::Rectangle<float> mark; float shownAt = -1; bool playing = false; double touchFrom = 0;
-    juce::TextButton back { "Undo" }, load { "Open MIDI" }, store { "Save MIDI" }, height { "Taller" }, close { "Close" }, closer { "+" }, farther { "-" }, fresh { "New" }, tidy { "Tidy" }, click { "Click" };
+    juce::TextButton back { "Undo" }, load { "Open MIDI" }, store { "Save MIDI" }, height { "Taller" }, close { "Close" }, closer { "+" }, farther { "-" }, fresh { "New" }, tidy { "Tidy" }, click { "Click" }, sync { "DAW Sync" };
     Tone tone { juce::Colour (0xff1d3a4f), juce::Colour (0xffc99a45) }; Handle handle; juce::ComboBox grid, beat; juce::Slider tempo, loud, swing; std::vector<Note> take; bool wasRecording = false; juce::Slider touch; juce::ScrollBar bar { false };
-    juce::TextButton sheet { "Score" }; score::ScoreView music; bool scoreShown = false; int sheetVersion = -1; juce::String shownTitle; void showMusic();
+    juce::TextButton sheet { "Score" }; score::ScoreView music; bool scoreShown = false; int sheetVersion = -1; juce::String shownTitle; void showMusic(); double led = 0;      // the DAW's tempo, while it leads
     std::unique_ptr<juce::FileChooser> chooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SongView)

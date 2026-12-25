@@ -208,22 +208,29 @@ void SynthoriumProcessor::turnSong (juce::MidiBuffer& out, int samples)
 {
     bool edited = false;
     if (const juce::SpinLock::ScopedTryLockType sl (handLock); sl.isLocked() && nextIsNew) { std::swap (performance, nextPerformance); nextIsNew = false; edited = true; }
+    clock.look (getPlayHead()); const bool alone = recording && ! alongside;                       // a take that was begun without the DAW is left in peace
+    if (clock.started && ! alone) songWanted = true; else if (clock.stopped && ! alone) songWanted = false;
     const bool want = songWanted.load(), moved = songMoved.exchange (false);
     if (want && recordWanted.exchange (false))
     {
         if (recording.exchange (false)) { recordEnd = songBeat; recordDone = true; }
-        letGo (out); rolling = true; recording = true; recordFrom = songFrom.load(); findPlace (out, songFrom.load() - countIn.load());
+        letGo (out); rolling = true; recording = true; alongside = clock.playing;
+        if (alongside) { recordFrom = barOf (clock.beat); findPlace (out, clock.beat); }       // the DAW is running: straight in, at its place
+        else { recordFrom = songFrom.load(); findPlace (out, songFrom.load() - countIn.load()); }
     }
-    else if (want && ! rolling) { rolling = true; const double from = songFrom.load(); findPlace (out, from > 0 ? from : -0.3); }
+    else if (want && ! rolling) { rolling = true; const double from = songFrom.load(); findPlace (out, clock.playing ? clock.beat : from > 0 ? from : -0.3); }
     else if (! want && rolling) { rolling = false; letGo (out); if (recording) { recordEnd = songBeat; recordDone = true; recording = false; } }
     else if (rolling && (moved || edited)) { letGo (out); findPlace (out, moved && ! recording ? songFrom.load() : songBeat); }
     if (! rolling) return;
+    const bool follows = clock.playing && ! (recording && ! alongside);
+    if (follows && std::abs (clock.beat - songBeat) > 0.1) { letGo (out); findPlace (out, clock.beat); if (recording) recordFrom = juce::jmin (recordFrom.load(), barOf (clock.beat)); }      // the DAW jumped, or went round its loop
+    const double steady = ! clock.there ? 0.0 : ! follows ? clock.bpm / 60 / getSampleRate() : juce::jmax (1.0e-9, (clock.beat + samples * clock.bpm / 60 / getSampleRate() - songBeat) / samples);      // up to exactly where the DAW will be
 
     const auto& e = performance->events; const auto& t = performance->tempos;
     for (double at = 0;;)
     {
         while (songTempo + 1 < t.size() && t[songTempo + 1].beat <= songBeat) ++songTempo;
-        const double perSample = t[songTempo].bpm / 60 / getSampleRate(), whole = songBeat + (samples - at) * perSample; const bool change = songTempo + 1 < t.size() && t[songTempo + 1].beat < whole;
+        const double perSample = steady > 0 ? steady : t[songTempo].bpm / 60 / getSampleRate(), whole = songBeat + (samples - at) * perSample; const bool change = steady <= 0 && songTempo + 1 < t.size() && t[songTempo + 1].beat < whole;
         const double end = change ? t[songTempo + 1].beat : whole;
         for (; songNext < e.size() && e[songNext].beat < end; ++songNext)
         {
@@ -233,7 +240,7 @@ void SynthoriumProcessor::turnSong (juce::MidiBuffer& out, int samples)
         if (at <= 0 && recording) capture (mine, songBeat, perSample);
         strike (songBeat, end, at, perSample); at += (end - songBeat) / perSample; songBeat = end; if (! change) break;
     }
-    songAt = juce::jmax (0.0, songBeat); if (songBeat > performance->end && ! recording && ! performance->empty) { rolling = false; songWanted = false; songFrom = 0; songAt = 0; letGo (out); }
+    songAt = juce::jmax (0.0, songBeat); if (songBeat > performance->end && ! follows && ! recording && ! performance->empty) { rolling = false; songWanted = false; songFrom = 0; songAt = 0; letGo (out); }
 }
 
 // ---------------------------------------------------------------- the rhythm box and the recorder
@@ -287,7 +294,7 @@ void SynthoriumProcessor::keepTake()
         const juce::ScopedLock sl (songLock); const double end = recordEnd.load(); some = ! take.empty();
         if (some)
         {
-            s.written = nullptr;
+            if (const double led = clock.tempo(); led > 0 && s.notes.empty()) s.setTempo (juce::jlimit (20.0, 300.0, led)); s.written = nullptr;
             const int track = s.tracks > 1 ? s.tracks++ : 0, channel = s.notes.empty() || track > 0 ? 1 : s.notes.front().channel;             // a song with several tracks gets one more
             for (auto n : take) { if (n.length <= 0) n.length = juce::jmax (0.03, end - n.at); n.track = track; n.channel = channel; s.notes.push_back (n); }
             for (auto e : takeExtras) { e.track = track; e.message.setChannel (channel); s.extras.push_back (e); }
@@ -423,7 +430,7 @@ void SynthoriumProcessor::getStateInformation (juce::MemoryBlock& dest)
 {   // the song goes with the session. Saved presets leave it out (UserPresets.h)
     auto xml = apvts.copyState().createXml(); if (xml == nullptr) return; const auto now = getSong();
     xml->setAttribute ("song", now.untouched ? juce::String() : now.toText()); xml->setAttribute ("songName", now.name);
-    xml->setAttribute ("songBeat", beat.load()); xml->setAttribute ("songBeatLevel", beatLevel.load()); xml->setAttribute ("songSwing", beatSwing.load()); xml->setAttribute ("songClick", click.load()); xml->setAttribute ("songScore", showScore.load()); if (now.written != nullptr) xml->setAttribute ("songWritten", score::packed (now));
+    xml->setAttribute ("songBeat", beat.load()); xml->setAttribute ("songBeatLevel", beatLevel.load()); xml->setAttribute ("songSwing", beatSwing.load()); xml->setAttribute ("songClick", click.load()); xml->setAttribute ("songSync", clock.on.load()); xml->setAttribute ("songScore", showScore.load()); if (now.written != nullptr) xml->setAttribute ("songWritten", score::packed (now));
     copyXmlToBinary (*xml, dest);
 }
 void SynthoriumProcessor::setStateInformation (const void* data, int size)
@@ -434,8 +441,8 @@ void SynthoriumProcessor::setStateInformation (const void* data, int size)
         Song s; const auto text = xml->getStringAttribute ("song");
         if (text.isEmpty()) { if (! getSong().untouched) setSong (Song::empty(), true); }
         else if (Song::fromText (text, xml->getStringAttribute ("songName"), s)) { score::unpack (xml->getStringAttribute ("songWritten"), s); setSong (std::move (s), true); }
-        beat = juce::jlimit (0, (int) beats().size() - 1, xml->getIntAttribute ("songBeat")); beatLevel = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songBeatLevel", 0.7)); beatSwing = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songSwing")); click = xml->getBoolAttribute ("songClick", true); showScore = xml->getBoolAttribute ("songScore");
-        for (auto* a : { "song", "songName", "songBeat", "songBeatLevel", "songSwing", "songClick", "songScore", "songWritten" }) xml->removeAttribute (a);
+        beat = juce::jlimit (0, (int) beats().size() - 1, xml->getIntAttribute ("songBeat")); beatLevel = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songBeatLevel", 0.7)); beatSwing = juce::jlimit (0.0f, 1.0f, (float) xml->getDoubleAttribute ("songSwing")); click = xml->getBoolAttribute ("songClick", true); clock.on = xml->getBoolAttribute ("songSync"); showScore = xml->getBoolAttribute ("songScore");
+        for (auto* a : { "song", "songName", "songBeat", "songBeatLevel", "songSwing", "songClick", "songSync", "songScore", "songWritten" }) xml->removeAttribute (a);
     }
     else                                                            // a preset: Transpose stays as you set it
     { if (auto* was = xml->getChildByAttribute ("id", "transpose")) xml->removeChildElement (was, true); auto* t = xml->createNewChildElement ("PARAM"); t->setAttribute ("id", "transpose"); t->setAttribute ("value", shift->load()); }

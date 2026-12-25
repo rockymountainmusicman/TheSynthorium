@@ -1,6 +1,7 @@
 // The song: MIDI files, playing, recording, editing, the rhythm box, and all of it on every synth.   Called by PluginTest
 #include "PluginEditor.h"
 #include "ScoreTest.h"
+#include "SyncTest.h"
 #include <cstdio>
 
 extern int fails; juce::AudioBuffer<float> play (SynthoriumProcessor&, const juce::MidiBuffer&, int total, int size = 512, int channels = 2);
@@ -44,6 +45,7 @@ void midiTests (const juce::File& dir)
         v.mouseDoubleClick (mouse (spot (3.6, 58), spot (3.6, 58), 2)); CHECK (w.getSong().notes.size() == 4, "a note is removed"); const juce::KeyPress z ('z', juce::ModifierKeys::commandModifier, 0); for (int i = 0; i < 4; ++i) v.keyPressed (z); CHECK (bytes (w.getSong()) == bytes (s), "undo goes all the way back");
         v.keyPressed ({ 'a', juce::ModifierKeys::commandModifier, 0 }); v.keyPressed (juce::KeyPress (juce::KeyPress::upKey)); CHECK (w.getSong().notes[0].key == 61 && w.getSong().notes[3].key == 64, "arrows move the chosen notes"); ed->showSong (true, true); shot ("tall"); play (w, {}, 96000); for (int k = 0; k < 128; ++k) CHECK (! w.keys.isNoteOn (1, k), "the page leaves no key down");
     }
+    synctest::all<SynthoriumProcessor, synthorium::Song> ([] (bool ok, const juce::String& what) { CHECK (ok, "sync: " + what); }, [] (auto& p) { return p.isSongPlaying(); }, [] (auto& p) { return p.songPosition(); }, [] (auto& p, bool go) { p.playSong (go); });
     {   // sheet music
         scoretest::all<synthorium::Song> ([] (bool ok, const juce::String& what) { CHECK (ok, "score: " + what); });
         SynthoriumProcessor w; w.setPlayConfigDetails (0, 2, 48000, 512); w.prepareToPlay (48000, 512); std::unique_ptr<SynthoriumEditor> ed (dynamic_cast<SynthoriumEditor*> (w.createEditor())); auto& v = ed->getSongView(); auto& page = v.getScoreForTests();
