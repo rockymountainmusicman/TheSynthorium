@@ -52,7 +52,7 @@ int main (int argc, char** argv)
         std::printf ("  %-22s %6.1f dB, at its loudest %5.1f, peak %5.1f, %4.1f%% of one core\n", p.getPresetName (i).toRawUTF8(), db, most, top, ms / 40); CHECK (most > -24 && most < -10.5f && top < -0.5f, p.getPresetName (i) + " level");
     }
     {   // the panel
-        SynthoriumProcessor q; q.setPlayConfigDetails (0, 2, 48000, 512); q.prepareToPlay (48000, 512); std::unique_ptr<SynthoriumEditor> ed (dynamic_cast<SynthoriumEditor*> (q.createEditor()));
+        SynthoriumProcessor q; q.setPlayConfigDetails (0, 2, 48000, 512); q.prepareToPlay (48000, 512); std::unique_ptr<SynthoriumEditor> ed (q.createPanel());
         auto shot = [&] (const char* name, float scale) { juce::MessageManager::getInstance()->runDispatchLoopUntil (120); auto f = dir.getChildFile (juce::String (name) + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, scale), o); };
         shot ("first", 1.5f); q.applyPreset (0); ed->step(); for (int k : { 41, 53, 60, 69 }) q.keys.noteOn (1, k, 0.8f); play (q, {}, 14400); ed->step(); shot ("playing", 1.5f); for (const char* name : { "Streamliner", "Northern Lights", "City Lights", "Copper Dawn", "Blast Furnace" }) { q.keys.allNotesOff (0); q.applyPreset (preset (q, name)); play (q, {}, 9600); ed->step(); for (int k : { 48, 55, 64, 71 }) q.keys.noteOn (1, k, 0.8f); play (q, {}, 40000); ed->step(); shot (name, 1.5f); } ed->setSize (660, 461); shot ("small", 1.0f);
     }

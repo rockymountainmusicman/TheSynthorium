@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 using namespace synthorium;
 
@@ -378,7 +379,6 @@ namespace
     {
         static const std::vector<AnalogPreset> t {
 #include "AnalogPresets.inc"
-#include "bookends/BookendsStrip.h"
         };
         return t;
     }
@@ -427,7 +427,8 @@ void SynthoriumProcessor::chooseVoice (int slot, int which)
     setTo (apvts, "vibspeed", v.vibSpeed); setTo (apvts, "vibdepth", v.vibDepth); setTo (apvts, "vibdelay", v.vibDelay); setTo (apvts, "chorus", v.chorus); setTo (apvts, "room", v.room);
 }
 
-juce::AudioProcessorEditor* SynthoriumProcessor::createEditor() { return umberfield::withBookends (new SynthoriumEditor (*this), apvts); }
+SynthoriumEditor* SynthoriumProcessor::createPanel() { return new SynthoriumEditor (*this); }
+juce::AudioProcessorEditor* SynthoriumProcessor::createEditor() { return umberfield::withBookends (createPanel(), apvts); }
 void SynthoriumProcessor::getStateInformation (juce::MemoryBlock& dest)
 {   // the song goes with the session. Saved presets leave it out (UserPresets.h)
     auto xml = apvts.copyState().createXml(); if (xml == nullptr) return; const auto now = getSong();
