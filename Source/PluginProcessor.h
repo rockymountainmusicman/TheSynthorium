@@ -9,6 +9,7 @@
 #include "Song.h"
 #include "HostClock.h"
 #include <map>
+#include "bookends/Bookends.h"
 
 // The Synthorium: classic synthesizers without samples. The Constellation '82 is dsp/Sky.h with the voices of
 // dsp/Voices.h; the Comet '82, the Aurora '84, the Meridian '81 and the Vulcan '80 are dsp/Analog.h; the Solstice '77 is dsp/Duo.h. One plays at a time, and only that one costs anything.
@@ -42,6 +43,7 @@ public:
     void setStateInformation (const void*, int) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    umberfield::Bookends bookends { *this, apvts, umberfield::Bookends::Place::behind };   // the pedal's booster and Fetzer Valve, after the instrument
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     int getNumPresets() const;

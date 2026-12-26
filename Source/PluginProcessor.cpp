@@ -86,7 +86,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthoriumProcessor::createL
 }
 
 SynthoriumProcessor::SynthoriumProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)), juce::Thread ("Synthorium"), apvts (*this, nullptr, "STATE", createLayout())
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)), juce::Thread ("Synthorium"), apvts (*this, nullptr, "STATE", umberfield::Bookends::with (createLayout()))
 {
     for (auto* s : order) knobs.push_back (apvts.getRawParameterValue (s));
     for (auto* s : analogOrder) dials.push_back (apvts.getRawParameterValue (s));
@@ -102,7 +102,7 @@ bool SynthoriumProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void SynthoriumProcessor::prepareToPlay (double rate, int) { if (! isThreadRunning()) startThread (juce::Thread::Priority::normal); box.prepare (rate); both.ensureSize (4096); mine.ensureSize (4096); moved.ensureSize (4096); sky.prepare (rate); analog.prepare (rate); duo.prepare (rate); playing = getSynth(); lastPeak = 0; }
+void SynthoriumProcessor::prepareToPlay (double rate, int) { bookends.prepare (rate); if (! isThreadRunning()) startThread (juce::Thread::Priority::normal); box.prepare (rate); both.ensureSize (4096); mine.ensureSize (4096); moved.ensureSize (4096); sky.prepare (rate); analog.prepare (rate); duo.prepare (rate); playing = getSynth(); lastPeak = 0; }
 void SynthoriumProcessor::run()
 {
     while (! threadShouldExit())
@@ -306,6 +306,7 @@ void SynthoriumProcessor::keepTake()
 
 void SynthoriumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples(), outs = buffer.getNumChannels(); if (outs == 0 || total == 0) return;
     buffer.clear(); if (panic.exchange (false)) silence();
@@ -377,6 +378,7 @@ namespace
     {
         static const std::vector<AnalogPreset> t {
 #include "AnalogPresets.inc"
+#include "bookends/BookendsStrip.h"
         };
         return t;
     }
@@ -425,7 +427,7 @@ void SynthoriumProcessor::chooseVoice (int slot, int which)
     setTo (apvts, "vibspeed", v.vibSpeed); setTo (apvts, "vibdepth", v.vibDepth); setTo (apvts, "vibdelay", v.vibDelay); setTo (apvts, "chorus", v.chorus); setTo (apvts, "room", v.room);
 }
 
-juce::AudioProcessorEditor* SynthoriumProcessor::createEditor() { return new SynthoriumEditor (*this); }
+juce::AudioProcessorEditor* SynthoriumProcessor::createEditor() { return umberfield::withBookends (new SynthoriumEditor (*this), apvts); }
 void SynthoriumProcessor::getStateInformation (juce::MemoryBlock& dest)
 {   // the song goes with the session. Saved presets leave it out (UserPresets.h)
     auto xml = apvts.copyState().createXml(); if (xml == nullptr) return; const auto now = getSong();
@@ -435,6 +437,7 @@ void SynthoriumProcessor::getStateInformation (juce::MemoryBlock& dest)
 }
 void SynthoriumProcessor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     auto xml = getXmlFromBinary (data, size); if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
     if (xml->hasAttribute ("song"))
     {
